@@ -98,3 +98,37 @@ fn downtime_accepts_one_second_through_twenty_four_hours() {
         assert!(parse(value).is_err(), "{value}");
     }
 }
+
+#[test]
+fn controller_rejects_invalid_installation_settings() {
+    let mut cfg = settings();
+    cfg.validate().unwrap();
+    for ns in ["", "a.b", "-demo", "DEMO"] {
+        cfg.namespace = ns.into();
+        assert!(cfg.validate().is_err());
+    }
+    let mut cfg = settings();
+    for image in ["", "no spaces", "repo:", "https://example.com/app"] {
+        cfg.image = image.into();
+        assert!(cfg.validate().is_err());
+    }
+    let mut cfg = settings();
+    cfg.image = "registry.example.com:5000/org/worker:v1".into();
+    cfg.rclone_path.clear();
+    cfg.validate().unwrap();
+    for path in [
+        "",
+        "/",
+        "relative",
+        "/dir/",
+        "/dir//file",
+        "/dir/../file",
+        "/./file",
+    ] {
+        cfg.local_root = path.into();
+        assert!(cfg.validate().is_err());
+    }
+    let mut cfg = settings();
+    cfg.rclone_path = "relative".into();
+    assert!(cfg.validate().is_err());
+}

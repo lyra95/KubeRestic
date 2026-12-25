@@ -16,6 +16,7 @@ fixtures = ["dep:test-support"]
 anyhow.workspace = true
 axum.workspace = true
 axum-server.workspace = true
+docker-image-reference.workspace = true
 futures.workspace = true
 globset.workspace = true
 jiff.workspace = true

@@ -14,6 +14,8 @@ The [admission webhook](admission.md) always runs. The Deployment uses `--self-s
 | `RCLONE_CONFIG_PATH`    | `/etc/kuberestic/rclone.conf`              | Exact file path allowed for rclone on the node.                             |
 | `TELEGRAM_EVENTS`       | Five failure and warning events            | Comma-separated [event names](notifications.md).                            |
 
+The controller exits on an invalid namespace, malformed worker image reference or invalid storage path. Use absolute paths below `/` without trailing slashes, empty components, `.` or `..`. The worker checks the actual node filesystem at run time.
+
 Omit `RCLONE_CONFIG_PATH` to disable node files. The Telegram volume separately references `backup-credentials`. Keep it separate from the shared worker Secret. If you change the operator namespace, update the RoleBindings and ServiceAccount subjects accordingly.
 
 ## Access granted by the manifests

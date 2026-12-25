@@ -1,4 +1,4 @@
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use kube::CustomResourceExt;
 use kuberestic::{BackupPlan, Settings, run_worker, start};
 use std::{env, process::ExitCode};
@@ -23,10 +23,16 @@ async fn main() -> Result<ExitCode> {
             };
             start(
                 Settings {
-                    namespace: env::var("POD_NAMESPACE")?,
-                    image: env::var("WORKER_IMAGE")?,
-                    local_root: env::var("LOCAL_REPOSITORY_ROOT")?,
-                    rclone_path: env::var("RCLONE_CONFIG_PATH").unwrap_or_default(),
+                    namespace: env::var("POD_NAMESPACE")
+                        .context("missing or invalid POD_NAMESPACE")?,
+                    image: env::var("WORKER_IMAGE").context("missing or invalid WORKER_IMAGE")?,
+                    local_root: env::var("LOCAL_REPOSITORY_ROOT")
+                        .context("missing or invalid LOCAL_REPOSITORY_ROOT")?,
+                    rclone_path: match env::var("RCLONE_CONFIG_PATH") {
+                        Ok(path) => path,
+                        Err(env::VarError::NotPresent) => String::new(),
+                        Err(e) => return Err(e).context("invalid RCLONE_CONFIG_PATH"),
+                    },
                 },
                 self_signed,
             )

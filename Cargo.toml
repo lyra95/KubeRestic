@@ -13,6 +13,7 @@ publish = false
 axum = { version = "0.8", default-features = false, features = ["json", "http1", "tokio"] }
 axum-server = { version = "0.8", features = ["tls-rustls"] }
 anyhow = "1"
+docker-image-reference = "0.1"
 futures = "0.3"
 globset = "0.4"
 jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always"] }

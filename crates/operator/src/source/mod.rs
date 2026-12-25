@@ -20,7 +20,7 @@ impl Resolved {
     }
 }
 
-fn valid_name(name: &str) -> bool {
+pub fn valid_name(name: &str) -> bool {
     name.len() <= 253
         && name.split('.').all(|s| {
             !s.is_empty()
@@ -31,7 +31,7 @@ fn valid_name(name: &str) -> bool {
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         })
 }
-fn absolute(path: &str) -> bool {
+pub fn absolute(path: &str) -> bool {
     path.strip_prefix('/')
         .is_some_and(|s| s.split('/').all(|p| !matches!(p, "" | "." | "..")))
 }

@@ -45,6 +45,24 @@ fn check_secret(secret: &SecretKey) -> Result<()> {
 }
 
 impl Settings {
+    pub(crate) fn validate(&self) -> Result<()> {
+        use crate::source::{absolute, valid_name};
+        ensure!(
+            valid_name(&self.namespace) && !self.namespace.contains('.'),
+            "invalid POD_NAMESPACE"
+        );
+        docker_image_reference::Reference::from_str(&self.image).context("invalid WORKER_IMAGE")?;
+        ensure!(
+            absolute(&self.local_root),
+            "LOCAL_REPOSITORY_ROOT must be an absolute directory below / without empty, . or .. components"
+        );
+        ensure!(
+            self.rclone_path.is_empty() || absolute(&self.rclone_path),
+            "RCLONE_CONFIG_PATH must be an absolute file path"
+        );
+        Ok(())
+    }
+
     pub(crate) fn check(&self, p: &BackupPlan) -> Result<()> {
         let spec = &p.spec;
         let ns = p.namespace().context("namespace missing")?;

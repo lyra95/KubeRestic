@@ -38,6 +38,7 @@ pub struct ContextData {
 /// # Errors
 /// Returns an error if client initialization or webhook serving fails.
 pub async fn start(settings: Settings, self_signed: bool) -> Result<()> {
+    settings.validate()?;
     let client = Client::try_default().await?;
     let mut ctx = ContextData::new(client, settings);
     ctx.alerts = Alerts::from_env();
