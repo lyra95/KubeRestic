@@ -2,6 +2,8 @@
 
 The API server calls the HTTPS webhook when a plan is created or its spec changes. The controller uses the same validator during reconciliation and before backup. Create referenced PVCs and workloads first. Metadata-only updates, status changes and deletion stay outside the webhook so finalizers can make progress.
 
+The webhook submits all generated CronJobs to the API server with server-side dry run. An invalid backup, prune or check schedule rejects the entire plan. Before applying a new generation, the controller repeats the dry run. A successful check cannot guarantee that later writes succeed.
+
 Allow traffic from the API server to the Service on port 443 and the controller on port 8443. After a rollout, Service routing can lag behind Pod readiness. Test a new plan with `kubectl create --dry-run=server -f backup.yaml` in the plan namespace. If the connection is refused, retry after a few seconds. For persistent errors check the Service endpoints and controller logs.
 
 ## Default certificate management

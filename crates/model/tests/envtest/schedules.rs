@@ -63,3 +63,16 @@ async fn finalizer_removes_schedules_before_plan_disappears() {
     assert_eq!(fixture.schedules().await, Vec::new());
     assert!(fixture.plans.get_opt(NAME).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn invalid_maintenance_cron_leaves_no_partial_schedules() {
+    let fixture = Fixture::start().await;
+    fixture
+        .patch(json!({"spec":{"prune":{"schedule":"0 25 * * *"}}}))
+        .await
+        .unwrap();
+    let status = fixture.initialize().await.status.unwrap();
+    assert_eq!(json!(status.phase), "Invalid");
+    assert!(status.message.contains("prune"), "{}", status.message);
+    assert!(fixture.schedules().await.is_empty());
+}

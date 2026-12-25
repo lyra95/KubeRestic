@@ -10,7 +10,7 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use futures::StreamExt;
 use jiff::Timestamp;
-use jobs::{ACTION, GENERATION, OWNER, cronjob};
+use jobs::{ACTION, GENERATION, OWNER};
 use k8s_openapi::api::{batch::v1::CronJob, core::v1::Pod};
 use kube::{
     Api, Client, ResourceExt,
@@ -128,8 +128,17 @@ impl ContextData {
             .await?
             .items;
         if let Some(source) = source {
-            for (op, schedule) in p.spec.schedules() {
-                let (name, job) = cronjob(&self.settings, p, source, op, schedule)?;
+            let desired = jobs::schedules(&self.settings, p, source)?;
+            if p.status.as_ref().is_none_or(|status| {
+                status.phase == Phase::Invalid
+                    || Some(status.observed_generation) != p.metadata.generation
+            }) || desired
+                .iter()
+                .any(|(name, _)| !existing.iter().any(|job| job.name_any() == *name))
+            {
+                jobs::preflight(&api, &desired).await?;
+            }
+            for (name, job) in desired {
                 api.patch(
                     &name,
                     &PatchParams::apply("kuberestic"),
@@ -186,8 +195,13 @@ impl ContextData {
             Ok(v) => v,
             Err(e) => {
                 s.phase = Phase::Invalid;
-                s.message = e.to_string();
+                s.message = format!("{e:#}");
                 self.save(p, &s).await?;
+                // Invalid CronJobs need a spec change. Preserve previous schedules and their history.
+                if matches!(e.downcast_ref::<kube::Error>(), Some(kube::Error::Api(response)) if response.code == 422)
+                {
+                    return Ok(IDLE);
+                }
                 // A transient API outage must not remove schedules or Job history.
                 if e.is::<kube::Error>() {
                     return Err(e);

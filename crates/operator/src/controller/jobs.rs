@@ -3,7 +3,11 @@ use crate::api::{
 };
 use crate::{Settings, source::Resolved};
 use anyhow::{Context, Result};
-use kube::ResourceExt;
+use k8s_openapi::api::batch::v1::CronJob;
+use kube::{
+    Api, ResourceExt,
+    api::{Patch, PatchParams},
+};
 use serde_json::{Value, json};
 
 pub const OWNER: &str = "kuberestic.io/plan-uid";
@@ -22,6 +26,34 @@ fn secret_volume(name: &str, s: &SecretKey, file: &str) -> Value {
             "items": [{ "key": s.key, "path": file }]
         }
     })
+}
+
+pub fn schedules(
+    settings: &Settings,
+    plan: &BackupPlan,
+    source: &Resolved,
+) -> Result<Vec<(String, Value)>> {
+    plan.spec
+        .schedules()
+        .into_iter()
+        .map(|(op, schedule)| cronjob(settings, plan, source, op, schedule))
+        .collect()
+}
+
+// Ask the same API server that will receive the actual apply, including its admission policies.
+pub async fn preflight(api: &Api<CronJob>, jobs: &[(String, Value)]) -> Result<()> {
+    futures::future::try_join_all(jobs.iter().map(|(name, job)| async move {
+        api.patch(
+            name,
+            &PatchParams::apply("kuberestic").dry_run(),
+            &Patch::Apply(job),
+        )
+        .await
+        .map(|_| ())
+        .with_context(|| format!("CronJob {name} dry run failed"))
+    }))
+    .await?;
+    Ok(())
 }
 
 pub fn cronjob(

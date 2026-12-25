@@ -1,8 +1,8 @@
-use crate::{Settings, api::BackupPlan, source};
-use anyhow::Result;
+use crate::{Settings, api::BackupPlan, controller::jobs, source};
+use anyhow::{Context, Result};
 use axum::{Json, Router, extract::State, routing::post};
 use kube::{
-    Client,
+    Api, Client,
     core::{
         DynamicObject,
         admission::{AdmissionRequest, AdmissionResponse, AdmissionReview},
@@ -14,6 +14,21 @@ use std::{net::SocketAddr, sync::Arc};
 struct Validator {
     client: Client,
     settings: Arc<Settings>,
+}
+
+impl Validator {
+    async fn check(&self, mut plan: BackupPlan, request_uid: String) -> Result<()> {
+        let source = source::resolve(&self.client, &self.settings, &plan).await?;
+        let ns = plan
+            .metadata
+            .namespace
+            .as_deref()
+            .context("missing namespace")?;
+        // New plans have no persisted UID. Use the admission request UID only for dry runs.
+        plan.metadata.uid.get_or_insert(request_uid);
+        let desired = jobs::schedules(&self.settings, &plan, &source)?;
+        jobs::preflight(&Api::namespaced(self.client.clone(), ns), &desired).await
+    }
 }
 
 async fn validate(
@@ -28,9 +43,9 @@ async fn validate(
         return Json(response.deny("missing BackupPlan").into_review());
     };
     plan.metadata.namespace = request.namespace;
-    let response = match source::resolve(&state.client, &state.settings, &plan).await {
-        Ok(_) => response,
-        Err(e) => response.deny(e.to_string()),
+    let response = match state.check(plan, request.uid).await {
+        Ok(()) => response,
+        Err(e) => response.deny(format!("{e:#}")),
     };
     Json(response.into_review())
 }
