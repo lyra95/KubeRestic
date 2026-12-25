@@ -55,3 +55,9 @@ kubectl -n demo rollout status deployment/archive
 ```
 
 Check application health and review the failed backup before resuming schedules. An elapsed `maxDowntime` starts recovery when the controller can act. It cannot guarantee availability during a node or control plane outage.
+
+## Worker start timeout
+
+The controller measures `WORKER_START_TIMEOUT` from scheduled Job creation. If the worker has not started when the controller checks after the deadline, it marks the plan failed and deletes that Job so the next schedule can run. The deadline also covers Jobs that cannot create a Pod. It ends when the first worker step starts, including validation. It does not limit backup duration or replace `maxDowntime`.
+
+Read the plan status message and namespace events. Check the scheduler, registry access and volume mounts before retrying. If normal volume attachment or image pulls take longer than ten minutes, increase the timeout in the controller Deployment. For manually created Jobs, inspect and delete the stalled Job yourself.

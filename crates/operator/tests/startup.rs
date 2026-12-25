@@ -7,6 +7,7 @@ fn invalid_configuration_exits_before_contacting_kubernetes() {
         ("WORKER_IMAGE", "bad image"),
         ("LOCAL_REPOSITORY_ROOT", "/"),
         ("RCLONE_CONFIG_PATH", "relative"),
+        ("WORKER_START_TIMEOUT", "0s"),
         ("TELEGRAM_EVENTS", "UnknownEvent"),
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_kuberestic"))
@@ -17,6 +18,7 @@ fn invalid_configuration_exits_before_contacting_kubernetes() {
             .env("WORKER_IMAGE", "localhost/kuberestic:example")
             .env("LOCAL_REPOSITORY_ROOT", "/srv/backups")
             .env_remove("RCLONE_CONFIG_PATH")
+            .env_remove("WORKER_START_TIMEOUT")
             .env_remove("TELEGRAM_EVENTS")
             .env(name, value)
             .output()

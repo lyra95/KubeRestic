@@ -6,21 +6,24 @@ The [admission webhook](admission.md) always runs. The Deployment uses `--self-s
 
 ## Environment
 
-| Variable                | Supplied value                             | Purpose                                                                     |
-| ----------------------- | ------------------------------------------ | --------------------------------------------------------------------------- |
-| `POD_NAMESPACE`         | Pod metadata, normally `kuberestic-system` | Controller namespace. Plans cannot target this namespace.                   |
-| `WORKER_IMAGE`          | `localhost/kuberestic:0.1.0`               | Image used by each worker step. Set the controller image to the same build. |
-| `LOCAL_REPOSITORY_ROOT` | `/srv/backups`                             | hostPath repository prefix. Append the namespace and plan name.             |
-| `RCLONE_CONFIG_PATH`    | `/etc/kuberestic/rclone.conf`              | Exact file path allowed for rclone on the node.                             |
-| `TELEGRAM_EVENTS`       | Five failure and warning events            | Comma-separated [event names](notifications.md).                            |
+| Variable                | Supplied value                             | Purpose                                                                        |
+| ----------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
+| `POD_NAMESPACE`         | Pod metadata, normally `kuberestic-system` | Controller namespace. Plans cannot target this namespace.                      |
+| `WORKER_IMAGE`          | `localhost/kuberestic:0.1.0`               | Image used by each worker step. Set the controller image to the same build.    |
+| `WORKER_START_TIMEOUT`  | `10m` (default)                            | Time allowed for a scheduled worker to start. Use a duration of at least `1s`. |
+| `LOCAL_REPOSITORY_ROOT` | `/srv/backups`                             | hostPath repository prefix. Append the namespace and plan name.                |
+| `RCLONE_CONFIG_PATH`    | `/etc/kuberestic/rclone.conf`              | Exact file path allowed for rclone on the node.                                |
+| `TELEGRAM_EVENTS`       | Five failure and warning events            | Comma-separated [event names](notifications.md).                               |
 
-The controller exits on an invalid namespace, malformed worker image reference or invalid storage path. Use absolute paths below `/` without trailing slashes, empty components, `.` or `..`. The worker checks the actual node filesystem at run time. Before exiting on a configuration error in the cluster, the controller attempts to abort interrupted runs and restore workloads that still carry the matching stop marker. This requires API access. Verify recovery before changing controller settings.
+The controller exits on an invalid namespace, malformed worker image reference, invalid start timeout or invalid storage path. Use absolute paths below `/` without trailing slashes, empty components, `.` or `..`. The worker checks the actual node filesystem at run time. Before exiting on a configuration error in the cluster, the controller attempts to abort interrupted runs and restore workloads that still carry the matching stop marker. This requires API access. Verify recovery before changing controller settings.
 
 Omit `RCLONE_CONFIG_PATH` to disable node files. The Telegram volume separately references `backup-credentials`. Keep it separate from the shared worker Secret. If you change the operator namespace, update the RoleBindings and ServiceAccount subjects accordingly.
 
 ## Access granted by the manifests
 
 Before serving admission requests, the controller lists BackupPlan metadata and verifies cluster-wide watch permission with a SelfSubjectAccessReview. It exits if either check fails. It patches finalizers and status, reads PVCs and Pods, manages CronJobs and can patch Deployments and StatefulSets. It can read and patch the `kuberestic-controller` validating webhook configuration. A Role in the controller namespace permits reading and updating only the `kuberestic-tls` Secret. Kubernetes RBAC permits Secret creation throughout that namespace. In external mode you can remove the create and update verbs. Creating CronJobs can indirectly grant access to mounted data. Restrict controller access and only allow trusted administrators to write plans or modify worker Jobs.
+
+The controller can get and delete Jobs across namespaces. It uses these permissions to clean up [stalled scheduled workers](troubleshooting.md#worker-start-timeout).
 
 The controller creates SubjectAccessReviews for the worker identity and its ServiceAccount groups. It checks access to this plan and, only when shared defaults are needed, the named credentials Secret. This authorizes the controller to query permissions for other identities. It does not grant access to Secret contents.
 

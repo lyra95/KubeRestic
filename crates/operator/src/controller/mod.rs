@@ -2,6 +2,7 @@ pub mod jobs;
 pub mod recovery;
 mod scheduling;
 mod startup;
+mod worker_start;
 
 use crate::{
     Settings,
@@ -33,6 +34,7 @@ pub struct ContextData {
     settings: Arc<Settings>,
     client: Client,
     alerts: Alerts,
+    worker_start_timeout: Duration,
 }
 
 /// Run the controller and admission webhook.
@@ -40,7 +42,10 @@ pub struct ContextData {
 /// # Errors
 /// Returns an error if client initialization or webhook serving fails.
 pub async fn start(settings: Settings, self_signed: bool) -> Result<()> {
-    let alerts = match settings.validate().and_then(|()| Alerts::from_env()) {
+    let (alerts, worker_start_timeout) = match settings
+        .validate()
+        .and_then(|()| Ok((Alerts::from_env()?, worker_start::timeout()?)))
+    {
         Ok(alerts) => alerts,
         Err(error) => {
             // A local invocation with invalid settings must never touch the user's current context.
@@ -56,6 +61,7 @@ pub async fn start(settings: Settings, self_signed: bool) -> Result<()> {
     let client = Client::try_default().await?;
     let mut ctx = ContextData::new(client, settings);
     ctx.alerts = alerts;
+    ctx.worker_start_timeout = worker_start_timeout;
     let manager =
         crate::tls::Manager::new(ctx.client.clone(), &ctx.settings.namespace, self_signed);
     let active = match ctx.initialize(&manager).await {
@@ -110,6 +116,7 @@ impl ContextData {
             client,
             settings: Arc::new(settings),
             alerts: Alerts::default(),
+            worker_start_timeout: worker_start::DEFAULT_TIMEOUT,
         }
     }
     fn plans(&self, ns: &str) -> Api<BackupPlan> {
@@ -139,11 +146,12 @@ impl ContextData {
         }
         Ok(())
     }
-    async fn sync(&self, p: &BackupPlan, source: Option<&Resolved>) -> Result<()> {
+    async fn sync(&self, p: &BackupPlan, source: Option<&Resolved>) -> Result<Vec<CronJob>> {
         let api: Api<CronJob> = Api::namespaced(
             self.client.clone(),
             &p.namespace().context("missing namespace")?,
         );
+        let mut schedules = Vec::new();
         let mut existing = api
             .list(
                 &ListParams::default()
@@ -163,12 +171,14 @@ impl ContextData {
                 jobs::preflight(&api, &desired).await?;
             }
             for (name, job) in desired {
-                api.patch(
-                    &name,
-                    &PatchParams::apply("kuberestic"),
-                    &Patch::Apply(&job),
-                )
-                .await?;
+                let applied = api
+                    .patch(
+                        &name,
+                        &PatchParams::apply("kuberestic"),
+                        &Patch::Apply(&job),
+                    )
+                    .await?;
+                schedules.push(applied);
                 existing.retain(|j| j.name_any() != name);
             }
         }
@@ -176,13 +186,13 @@ impl ContextData {
             api.delete(&job.name_any(), &DeleteParams::background())
                 .await?;
         }
-        Ok(())
+        Ok(schedules)
     }
 
-    async fn validate_and_sync(&self, p: &BackupPlan) -> Result<Resolved> {
+    async fn validate_and_sync(&self, p: &BackupPlan) -> Result<(Resolved, Vec<CronJob>)> {
         let mount = resolve(&self.client, &self.settings, p).await?;
-        self.sync(p, Some(&mount)).await?;
-        Ok(mount)
+        let schedules = self.sync(p, Some(&mount)).await?;
+        Ok((mount, schedules))
     }
 
     /// Refresh the plan from Kubernetes and reconcile it once.
@@ -215,7 +225,7 @@ impl ContextData {
         }
         let updated = s.observed_generation != p.metadata.generation.unwrap_or_default();
         s.observed_generation = p.metadata.generation.unwrap_or_default();
-        let mount = match self.validate_and_sync(p).await {
+        let (mount, schedules) = match self.validate_and_sync(p).await {
             Ok(v) => v,
             Err(e) => {
                 s.phase = Phase::Invalid;
@@ -242,49 +252,75 @@ impl ContextData {
                 s.phase = Phase::Ready;
                 s.message.clear();
             }
-            let selector = format!(
-                "{OWNER}={},{GENERATION}={}",
-                p.uid().context("missing plan UID")?,
-                s.observed_generation
-            );
+            let selector = format!("{OWNER}={}", p.uid().context("missing plan UID")?);
             let mut pods = self
                 .pods(&ns)
                 .list(&ListParams::default().labels(&selector))
                 .await?
                 .items;
-            pods.sort_by_key(|pod| pod.metadata.creation_timestamp.clone());
-            if let Some(pod) = pods
-                .iter()
-                .find(|pod| !finished(pod) && pod.uid() != s.last_pod_uid)
-            {
-                let operation: Operation = serde_json::from_value(json!(pod.labels().get(ACTION)))?;
-                ensure!(
-                    operation != Operation::Backup || matches_source(pod, p, &mount),
-                    "outdated worker source"
-                );
-                s.active = Some(Run {
-                    operation,
-                    pod: pod.name_any(),
-                    pod_uid: pod.uid().context("missing worker pod UID")?,
-                    workload: if operation == Operation::Backup {
-                        mount.target()?
-                    } else {
-                        None
-                    },
-                    staged: operation == Operation::Backup && p.spec.strategy.staging.is_some(),
-                    result: None,
-                    deadline: None,
-                    aborted: false,
-                    restore_alerted: false,
-                });
-                s.phase = Phase::Pending;
-                s.message = scheduling::blocker(pod).unwrap_or_default();
+            if self.check_starts(p, &mut s, &schedules, &pods).await? {
+                self.save(p, &s).await?;
+                return Ok(QUICK);
             }
+            Self::select_worker(p, &mut s, &mount, &mut pods)?;
         }
         self.save(p, &s).await?;
-        Ok(if s.active.is_some() { QUICK } else { IDLE })
+        Ok(if s.active.is_some() || s.phase == Phase::Pending {
+            QUICK
+        } else {
+            IDLE
+        })
     }
 
+    fn select_worker(
+        p: &BackupPlan,
+        s: &mut PlanStatus,
+        mount: &Resolved,
+        pods: &mut Vec<Pod>,
+    ) -> Result<()> {
+        let generation = s.observed_generation.to_string();
+        pods.retain(|pod| pod.labels().get(GENERATION) == Some(&generation));
+        pods.sort_by_key(|pod| pod.metadata.creation_timestamp.clone());
+        if let Some(pod) = pods
+            .iter()
+            .find(|pod| !finished(pod) && pod.uid() != s.last_pod_uid && worker_start::started(pod))
+        {
+            let operation: Operation = serde_json::from_value(json!(pod.labels().get(ACTION)))?;
+            ensure!(
+                operation != Operation::Backup || matches_source(pod, p, mount),
+                "outdated worker source"
+            );
+            s.active = Some(Run {
+                operation,
+                pod: pod.name_any(),
+                pod_uid: pod.uid().context("missing worker pod UID")?,
+                workload: if operation == Operation::Backup {
+                    mount.target()?
+                } else {
+                    None
+                },
+                staged: operation == Operation::Backup && p.spec.strategy.staging.is_some(),
+                result: None,
+                deadline: None,
+                aborted: false,
+                restore_alerted: false,
+            });
+            s.phase = Phase::Pending;
+            s.message = scheduling::blocker(pod).unwrap_or_default();
+        } else if let Some(pod) = pods
+            .iter()
+            .find(|pod| !finished(pod) && pod.uid() != s.last_pod_uid)
+        {
+            s.phase = Phase::Pending;
+            s.message = scheduling::blocker(pod).unwrap_or_else(|| {
+                format!(
+                    "Waiting for worker Pod {} to start. Check Pod events.",
+                    pod.name_any()
+                )
+            });
+        }
+        Ok(())
+    }
     async fn drive_stop(
         &self,
         p: &BackupPlan,

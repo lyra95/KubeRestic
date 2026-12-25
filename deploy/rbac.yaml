@@ -38,6 +38,9 @@ rules:
     resources: ["subjectaccessreviews"]
     verbs: ["create"]
   - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "delete"]
+  - apiGroups: ["batch"]
     resources: ["cronjobs"]
     verbs: ["list", "patch", "create", "delete"]
 ---

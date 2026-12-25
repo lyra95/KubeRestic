@@ -155,7 +155,13 @@ impl Cluster {
         worker["metadata"]["namespace"] = json!(NS);
         worker["metadata"]["name"] = json!("worker");
         worker["metadata"]["uid"] = json!("test-pod");
-        worker["status"] = json!({"phase":"Pending"});
+        worker["status"] = json!({
+            "phase":"Pending",
+            "initContainerStatuses":[{
+                "name":"validate","ready":false,"restartCount":0,"image":"worker","imageID":"worker",
+                "state":{"running":{}}
+            }]
+        });
         self.worker = worker;
     }
     pub fn complete(&mut self, name: &str, code: i32) {
@@ -170,6 +176,10 @@ impl Cluster {
         if self.worker["status"]["initContainerStatuses"].is_null() {
             self.worker["status"]["initContainerStatuses"] = json!([]);
         }
+        self.worker["status"]["initContainerStatuses"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|item| item["name"] != name);
         self.worker["status"]["initContainerStatuses"]
             .as_array_mut()
             .unwrap()
