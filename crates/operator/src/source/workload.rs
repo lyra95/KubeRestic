@@ -138,6 +138,14 @@ impl Workload {
             .spec
             .as_ref()
             .context("missing pod template")?;
+        if let Source::HostPath { node_name, .. } = source
+            && let Some(node) = pod.node_name.as_deref().filter(|n| !n.is_empty())
+        {
+            ensure!(
+                node == node_name,
+                "workload nodeName {node} conflicts with source nodeName {node_name}"
+            );
+        }
         let mounted=pod.containers.iter().chain(pod.init_containers.iter().flatten())
           .flat_map(|c|c.volume_mounts.iter().flatten()).any(|m|{
             if let Some((_,claim))=self.claims.iter().find(|(name,_)|name==&m.name){

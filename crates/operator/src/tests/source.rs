@@ -84,3 +84,25 @@ fn staging_limits_use_kubernetes_quantities() {
         assert!(settings().check(&p).is_err());
     }
 }
+
+#[test]
+fn pending_claims_can_wait_for_a_consumer_but_lost_claims_fail() {
+    let mut pvc = k8s_openapi::api::core::v1::PersistentVolumeClaim::default();
+    pvc.metadata.name = Some("data".into());
+    for (phase, valid) in [("Pending", true), ("Bound", true), ("Lost", false)] {
+        pvc.status = Some(serde_json::from_value(json!({"phase":phase})).unwrap());
+        assert_eq!(crate::source::check_claim_state(&pvc).is_ok(), valid);
+    }
+}
+
+#[test]
+fn explicit_workload_node_must_match_host_source() {
+    let p = example("advanced/deployment");
+    let mut app = wordpress_deployment().unwrap();
+    app.spec.template.spec.as_mut().unwrap().node_name = Some("other".into());
+    assert!(
+        crate::source::Workload::from(app)
+            .validate(&p.spec.source)
+            .is_err()
+    );
+}

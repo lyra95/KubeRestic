@@ -1,6 +1,6 @@
 # Validate plans at admission
 
-The API server calls the HTTPS webhook when a plan is created or its spec changes. The controller uses the same validator during reconciliation and before backup. Create referenced PVCs and workloads first. Metadata-only updates, status changes and deletion stay outside the webhook so finalizers can make progress.
+The API server calls the HTTPS webhook when a plan is created or its spec changes. The controller uses the same validator during reconciliation and before backup. Create referenced PVCs and workloads first. The webhook rejects terminating or lost claims and accepts pending claims that can bind on first use. An explicit workload Pod template `nodeName` must match the hostPath source node. Metadata-only updates, status changes and deletion stay outside the webhook so finalizers can make progress.
 
 The webhook submits all generated CronJobs to the API server with server-side dry run. An invalid backup, prune or check schedule rejects the entire plan. Before applying a new generation, the controller repeats the dry run. A successful check cannot guarantee that later writes succeed.
 

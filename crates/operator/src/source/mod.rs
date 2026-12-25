@@ -184,15 +184,26 @@ pub fn check_claim(spec: &PersistentVolumeClaimSpec, writable: bool) -> Result<(
     Ok(())
 }
 
+pub fn check_claim_state(pvc: &PersistentVolumeClaim) -> Result<()> {
+    ensure!(
+        pvc.metadata.deletion_timestamp.is_none(),
+        "PVC {} is terminating",
+        pvc.name_any()
+    );
+    ensure!(
+        pvc.status.as_ref().and_then(|s| s.phase.as_deref()) != Some("Lost"),
+        "PVC {} is Lost",
+        pvc.name_any()
+    );
+    Ok(())
+}
+
 async fn claim_uid(client: &Client, ns: &str, name: &str, writable: bool) -> Result<String> {
     let pvc = Api::<PersistentVolumeClaim>::namespaced(client.clone(), ns)
         .get_opt(name)
         .await?
         .context("PVC missing")?;
-    ensure!(
-        pvc.metadata.deletion_timestamp.is_none(),
-        "PVC is terminating"
-    );
+    check_claim_state(&pvc)?;
     check_claim(pvc.spec.as_ref().context("PVC has no spec")?, writable)?;
     pvc.uid().context("PVC has no UID")
 }
