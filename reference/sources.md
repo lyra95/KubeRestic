@@ -86,7 +86,7 @@ ephemeral:
           storage: 100Gi
 ```
 
-Staging must be writable. The operator rejects the same claim or overlapping host paths for source and staging. Kubernetes mounts a separate `<plan UID>/<worker Pod UID>` subdirectory for each run. The worker checks free space before shutdown, copies with `cp -a`, validates the result and removes the staged data on normal exit. Allow space for filesystem overhead and quotas. Inspect persistent staging for empty directories and leftovers after crashes. Never reuse an active run's directory.
+Staging must be writable. The operator rejects the same claim or overlapping host paths for source and staging. Kubernetes mounts a separate `<plan UID>/<worker Pod UID>` subdirectory for each run. Set a positive `emptyDir.sizeLimit` or omit the limit. Before shutdown the worker compares the sum of file lengths with the limit and available filesystem space. Sparse files and hard links can make this estimate larger than the copy. The worker then copies with `cp -a`, validates the result and removes the staged data on normal exit. Allow space for filesystem overhead and quotas. Inspect persistent staging for empty directories and leftovers after crashes. Never reuse an active run's directory.
 
 ## Reject a bad source early
 

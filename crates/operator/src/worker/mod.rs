@@ -143,6 +143,7 @@ pub async fn run(step: &str) -> Result<i32> {
             storage::check_mounts(&plan.spec)?;
             let size = validate(source, &plan.spec.validation)?;
             if plan.spec.strategy.staging.is_some() {
+                plan.spec.strategy.check_staging_limit(size)?;
                 check_space(size).await?;
             }
             Ok(0)

@@ -72,6 +72,7 @@ impl Settings {
         );
         crate::source::check_spec(p)?;
         spec.strategy.downtime()?;
+        spec.strategy.check_staging_limit(0)?;
         let zone = jiff::tz::TimeZone::get(&spec.time_zone).context("invalid time zone")?;
         ensure!(
             zone.iana_name() == Some(spec.time_zone.as_str()),

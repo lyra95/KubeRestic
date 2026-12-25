@@ -63,3 +63,24 @@ fn staging_must_be_separate_from_the_source() {
     );
     assert!(settings().check(&p).is_err());
 }
+
+#[test]
+fn staging_limits_use_kubernetes_quantities() {
+    let mut p = example("advanced/deployment");
+    for (limit, bytes) in [
+        ("1.5Gi", 1_610_612_736),
+        ("2M", 2_000_000),
+        ("500Ki", 512_000),
+    ] {
+        p.spec.strategy.staging.as_mut().unwrap().volume =
+            Some(serde_json::from_value(json!({"emptyDir":{"sizeLimit":limit}})).unwrap());
+        settings().check(&p).unwrap();
+        p.spec.strategy.check_staging_limit(bytes).unwrap();
+        assert!(p.spec.strategy.check_staging_limit(bytes + 1).is_err());
+    }
+    for bad in ["0", "-1Gi", "not-a-quantity"] {
+        p.spec.strategy.staging.as_mut().unwrap().volume =
+            Some(serde_json::from_value(json!({"emptyDir":{"sizeLimit":bad}})).unwrap());
+        assert!(settings().check(&p).is_err());
+    }
+}

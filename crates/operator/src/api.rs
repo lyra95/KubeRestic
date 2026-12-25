@@ -114,6 +114,28 @@ pub struct Strategy {
 }
 
 impl Strategy {
+    pub fn check_staging_limit(&self, bytes: u64) -> Result<()> {
+        if let Some(StageVolume::EmptyDir(volume)) =
+            self.staging.as_ref().and_then(|s| s.volume.as_ref())
+            && let Some(limit) = &volume.size_limit
+        {
+            let quantity = limit
+                .0
+                .parse::<k8s_quantity::Quantity>()
+                .context("invalid staging emptyDir.sizeLimit")?;
+            ensure!(
+                quantity > k8s_quantity::Quantity::from(0),
+                "staging emptyDir.sizeLimit must be positive"
+            );
+            ensure!(
+                quantity >= k8s_quantity::Quantity::from(bytes),
+                "source size ({bytes} bytes) exceeds staging emptyDir.sizeLimit ({})",
+                limit.0
+            );
+        }
+        Ok(())
+    }
+
     pub fn downtime(&self) -> Result<Option<Duration>> {
         let Some(q) = &self.quiesce else {
             return Ok(None);
