@@ -96,7 +96,9 @@ spec:
     nonEmptyFiles:
       - note.txt
   repository:
-    uri: /srv/backups/demo/archive
+    hostPath:
+      path: /srv/backups/demo/archive
+      nodeName: worker-1
 ```
 
 ```sh

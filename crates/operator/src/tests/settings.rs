@@ -1,5 +1,5 @@
 use crate::{
-    api::{ConfigFile, SecretKey},
+    api::{ConfigFile, Repository, RepositoryBackend, SecretKey},
     fixtures::{example, settings},
 };
 
@@ -18,13 +18,24 @@ fn plans_cannot_target_system_namespaces_or_qualified_names() {
     cfg.check(&p).unwrap();
 }
 
+fn remote_config(repo: &mut Repository) -> &mut ConfigFile {
+    let RepositoryBackend::Rclone {
+        config: Some(config),
+        ..
+    } = &mut repo.backend
+    else {
+        panic!()
+    };
+    config
+}
+
 #[test]
 fn rejects_unsafe_repository_paths_and_invalid_secret_references() {
     let mut p = example("advanced/deployment");
     let cfg = settings();
-    p.spec.repository.rclone.as_mut().unwrap().config.host_path = Some("/etc/passwd".into());
+    remote_config(&mut p.spec.repository).host_path = Some("/etc/passwd".into());
     assert!(cfg.check(&p).is_err());
-    p.spec.repository.rclone.as_mut().unwrap().config = ConfigFile {
+    *remote_config(&mut p.spec.repository) = ConfigFile {
         host_path: None,
         secret_ref: Some(SecretKey {
             name: "backup-rclone".into(),
@@ -40,7 +51,10 @@ fn rejects_unsafe_repository_paths_and_invalid_secret_references() {
     p.spec.repository.password_secret_ref.as_mut().unwrap().name = "other/secret".into();
     assert!(cfg.check(&p).is_err());
     p.spec.repository.password_secret_ref = None;
-    p.spec.repository.uri = "rclone:offsite:../private".into();
+    let RepositoryBackend::Rclone { path, .. } = &mut p.spec.repository.backend else {
+        panic!()
+    };
+    *path = "../private".into();
     assert!(cfg.check(&p).is_err());
 }
 

@@ -6,12 +6,12 @@
 
 All paths below are relative to `spec`.
 
-| Field            | Value                                                                                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `schedule`       | Five-field cron expression. Quote it in YAML.                                                                             |
-| `timeZone`       | A time zone such as `Etc/UTC`. Applies to all schedules in the plan.                                                      |
-| `source`         | Exactly one of `hostPath` (path and nodeName) or `persistentVolumeClaim` (claimName). See [volume selection](sources.md). |
-| `repository.uri` | A permitted local path or an rclone URI.                                                                                  |
+| Field        | Value                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `schedule`   | Five-field cron expression. Quote it in YAML.                                                                             |
+| `timeZone`   | A time zone such as `Etc/UTC`. Applies to all schedules in the plan.                                                      |
+| `source`     | Exactly one of `hostPath` (path and nodeName) or `persistentVolumeClaim` (claimName). See [volume selection](sources.md). |
+| `repository` | Exactly one of `hostPath`, `persistentVolumeClaim` or `rclone`. See [repositories](repositories.md).                      |
 
 ## Conditional and optional fields
 
@@ -22,7 +22,7 @@ All paths below are relative to `spec`.
 | `strategy.staging`                                         | Requires method Copy. Optional volume selects emptyDir (default), hostPath, persistentVolumeClaim or ephemeral.   |
 | `repository.passwordSecretRef`                             | A Secret `name` and `key` in the plan namespace. Omit for the [shared password](repositories.md).                 |
 | `repository.rclone.config.hostPath`                        | Existing approved configuration file.                                                                             |
-| `repository.rclone.config.secretRef`                       | A Secret `name` and `key` in the plan namespace. Choose one config source or omit `rclone` for the shared config. |
+| `repository.rclone.config.secretRef`                       | A Secret `name` and `key` in the plan namespace. Choose one config source or omit `config` for the shared config. |
 | `validation.nonEmptyFiles`                                 | List of required file patterns.                                                                                   |
 | `validation.directories`                                   | List of required directory patterns.                                                                              |
 | `validation.anyFiles`                                      | List of alternative file patterns.                                                                                |

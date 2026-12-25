@@ -23,4 +23,6 @@ spec:
     nonEmptyFiles:
       - PG_VERSION
   repository:
-    uri: rclone:offsite:backups/postgres
+    rclone:
+      remote: offsite
+      path: backups/postgres

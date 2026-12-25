@@ -18,7 +18,8 @@ spec:
     staging:
       method: Copy
   repository:
-    uri: rclone:offsite:backups/wordpress
     rclone:
+      remote: offsite
+      path: backups/wordpress
       config:
         hostPath: /etc/kuberestic/rclone.conf

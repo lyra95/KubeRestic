@@ -58,7 +58,24 @@ spec:
                 - schedule
                 type: object
               repository:
+                oneOf:
+                - required:
+                  - hostPath
+                - required:
+                  - persistentVolumeClaim
+                - required:
+                  - rclone
                 properties:
+                  hostPath:
+                    properties:
+                      nodeName:
+                        type: string
+                      path:
+                        type: string
+                    required:
+                    - nodeName
+                    - path
+                    type: object
                   passwordSecretRef:
                     nullable: true
                     properties:
@@ -70,10 +87,20 @@ spec:
                     - key
                     - name
                     type: object
+                  persistentVolumeClaim:
+                    properties:
+                      claimName:
+                        type: string
+                      subPath:
+                        nullable: true
+                        type: string
+                    required:
+                    - claimName
+                    type: object
                   rclone:
-                    nullable: true
                     properties:
                       config:
+                        nullable: true
                         properties:
                           hostPath:
                             nullable: true
@@ -90,13 +117,14 @@ spec:
                             - name
                             type: object
                         type: object
+                      path:
+                        type: string
+                      remote:
+                        type: string
                     required:
-                    - config
+                    - path
+                    - remote
                     type: object
-                  uri:
-                    type: string
-                required:
-                - uri
                 type: object
               retention:
                 nullable: true

@@ -9,9 +9,13 @@ kubectl kustomize examples/basic
 kubectl kustomize examples/advanced/validation
 ```
 
-Schedules are active as soon as you apply a plan. Plans use [shared credentials](../reference/repositories.md) unless they specify an override. Supply the namespace, [worker access and credentials](../reference/first-backup.md), source and initialized Restic repository before applying a plan. Adjust the node name, paths and schedules for your cluster. For local storage, the repository path must follow `<root>/<namespace>/<plan>`.
+Schedules are active as soon as you apply a plan. Plans use [shared credentials](../reference/repositories.md) unless they specify an override. Supply the namespace, [worker access and credentials](../reference/first-backup.md), source and initialized Restic repository before applying a plan. Adjust the node name, paths and schedules for your cluster. For a hostPath repository, the repository path must follow `<root>/<namespace>/<plan>`.
 
 ## Advanced
+
+### [PVC repository](advanced/pvc-repository/backup.yaml)
+
+Back up the live Nginx website from the `website` PVC into the `websites/nginx` directory on the `backups` PVC. Initialize Restic in that directory first. Both claims must be mountable on the same node.
 
 ### [Remote storage](advanced/remote-storage/backup.yaml)
 

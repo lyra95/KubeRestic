@@ -1,4 +1,4 @@
-use crate::api::{BackupPlan, SecretKey};
+use crate::api::{BackupPlan, RepositoryBackend, SecretKey};
 use anyhow::{Context, Result, bail, ensure};
 use kube::ResourceExt;
 
@@ -75,31 +75,40 @@ impl Settings {
         if let Some(password) = &repo.password_secret_ref {
             check_secret(password)?;
         }
-        if let Some(remote) = repo.uri.strip_prefix("rclone:") {
-            let (alias, path) = remote
-                .split_once(':')
-                .context("rclone URI requires remote:path")?;
-            ensure!(
-                !alias.is_empty()
-                    && alias
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
-                    && safe_path(path),
-                "unsafe remote name or path"
-            );
-            if let Some(remote) = &repo.rclone {
-                match (&remote.config.host_path, &remote.config.secret_ref) {
-                    (Some(h), None) if !h.is_empty() && *h == self.rclone_path => (),
-                    (None, Some(secret)) => check_secret(secret)?,
-                    _ => bail!("specify one rclone Secret or the approved host path"),
+        match &repo.backend {
+            RepositoryBackend::Rclone {
+                remote: alias,
+                path,
+                config,
+            } => {
+                ensure!(
+                    !alias.is_empty()
+                        && alias
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+                        && safe_path(path),
+                    "unsafe remote name or path"
+                );
+                if let Some(config) = config {
+                    match (&config.host_path, &config.secret_ref) {
+                        (Some(h), None) if !h.is_empty() && *h == self.rclone_path => (),
+                        (None, Some(secret)) => check_secret(secret)?,
+                        _ => bail!("specify one rclone Secret or the approved host path"),
+                    }
                 }
             }
-        } else {
-            ensure!(
-                repo.rclone.is_none()
-                    && repo.uri == format!("{}/{}/{}", self.local_root, ns, p.name_any()),
-                "local repository must use the configured root/<namespace>/<plan>"
-            );
+            RepositoryBackend::PersistentVolumeClaim { sub_path, .. } => {
+                ensure!(
+                    sub_path.as_deref().is_none_or(safe_path),
+                    "unsafe repository subPath"
+                );
+            }
+            RepositoryBackend::HostPath { path, .. } => {
+                ensure!(
+                    *path == format!("{}/{}/{}", self.local_root, ns, p.name_any()),
+                    "local repository must use the configured root/<namespace>/<plan>"
+                );
+            }
         }
         Ok(())
     }

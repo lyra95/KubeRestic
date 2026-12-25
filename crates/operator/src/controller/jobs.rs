@@ -1,4 +1,6 @@
-use crate::api::{BackupPlan, BackupPlanSpec, Operation, Repository, SecretKey, Source};
+use crate::api::{
+    BackupPlan, BackupPlanSpec, Operation, Repository, RepositoryBackend, SecretKey, Source,
+};
 use crate::{Settings, source::Resolved};
 use anyhow::{Context, Result};
 use kube::ResourceExt;
@@ -80,13 +82,13 @@ fn credential_inputs(repo: &Repository, volumes: &mut Vec<Value>) -> Vec<Value> 
         volumes.push(secret_volume("password", password, "password"));
         inputs.push(json!({ "name": "password", "mountPath": "/keys", "readOnly": true }));
     }
-    if let Some(remote) = &repo.rclone {
-        let (volume, path) = remote.config.secret_ref.as_ref().map_or_else(
+    if let Some(config) = repo.rclone_config() {
+        let (volume, path) = config.secret_ref.as_ref().map_or_else(
             || {
                 (
                     json!({
                         "name": "rclone",
-                        "hostPath": { "path": remote.config.host_path, "type": "File" }
+                        "hostPath": { "path": config.host_path, "type": "File" }
                     }),
                     "/config/rclone.conf",
                 )
@@ -99,6 +101,47 @@ fn credential_inputs(repo: &Repository, volumes: &mut Vec<Value>) -> Vec<Value> 
     inputs
 }
 
+fn configure_repository(
+    backend: &RepositoryBackend,
+    env: &mut Vec<Value>,
+    volumes: &mut Vec<Value>,
+    mounts: &mut Vec<Value>,
+) {
+    let location = match backend {
+        RepositoryBackend::Rclone { remote, path, .. } => {
+            env.push(json!({ "name": "RCLONE_CONFIG", "value": "/credentials/rclone.conf" }));
+            format!("rclone:{remote}:{path}")
+        }
+        RepositoryBackend::HostPath { path, .. } => {
+            volumes.push(json!({
+                "name": "repository",
+                "hostPath": { "path": path, "type": "Directory" }
+            }));
+            mounts.push(json!({ "name": "repository", "mountPath": "/repository" }));
+            "/repository".into()
+        }
+        RepositoryBackend::PersistentVolumeClaim {
+            claim_name,
+            sub_path,
+        } => {
+            volumes.push(json!({
+                "name": "repository",
+                "persistentVolumeClaim": {"claimName": claim_name}
+            }));
+            let mut mount = json!({ "name": "repository", "mountPath": "/repository" });
+            if let Some(path) = sub_path {
+                mount["subPath"] = json!(path);
+            }
+            mounts.push(mount);
+            "/repository".into()
+        }
+    };
+    env.extend([
+        json!({ "name": "RESTIC_REPOSITORY", "value": location }),
+        json!({ "name": "RESTIC_PASSWORD_FILE", "value": "/credentials/password" }),
+    ]);
+}
+
 fn worker_template(
     settings: &Settings,
     spec: &BackupPlanSpec,
@@ -107,11 +150,12 @@ fn worker_template(
     base_env: &[Value],
 ) -> Value {
     let repo = &spec.repository;
-    let affinity = match &spec.source {
-        Source::HostPath { node_name, .. } => {
+    let affinity = match (&repo.backend, &spec.source) {
+        (RepositoryBackend::HostPath { node_name, .. }, _)
+        | (_, Source::HostPath { node_name, .. }) => {
             json!({"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchFields":[{"key":"metadata.name","operator":"In","values":[node_name]}]}]}}})
         }
-        Source::PersistentVolumeClaim { .. } => Value::Null,
+        _ => Value::Null,
     };
     let container = |step: &str, mounts: Vec<Value>, env: &[Value]| {
         let mut capabilities = vec!["DAC_READ_SEARCH"];
@@ -141,21 +185,7 @@ fn worker_template(
     })];
     let mut inputs = credential_inputs(repo, &mut volumes);
     let mut mounts = Vec::new();
-    let uri = if repo.is_remote() {
-        env.push(json!({ "name": "RCLONE_CONFIG", "value": "/credentials/rclone.conf" }));
-        &repo.uri
-    } else {
-        volumes.push(json!({
-            "name": "repository",
-            "hostPath": { "path": repo.uri, "type": "Directory" }
-        }));
-        mounts.push(json!({ "name": "repository", "mountPath": "/repository" }));
-        "/repository"
-    };
-    env.extend([
-        json!({ "name": "RESTIC_REPOSITORY", "value": uri }),
-        json!({ "name": "RESTIC_PASSWORD_FILE", "value": "/credentials/password" }),
-    ]);
+    configure_repository(&repo.backend, &mut env, &mut volumes, &mut mounts);
     if repo.needs_defaults() {
         env.push(json!({ "name": "OPERATOR_NAMESPACE", "value": settings.namespace }));
     }

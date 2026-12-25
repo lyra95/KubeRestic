@@ -1,12 +1,28 @@
 # Configure a repository
 
-Each plan owns one Restic repository URI. Initialize a new repository once, before enabling the plan. For an existing repository, verify access with `restic snapshots` using the original password.
+Each plan owns one Restic repository. Choose exactly one storage backend under `spec.repository`.
 
-The controller rejects duplicate URI strings across plans, including suspended plans. Use separate repositories for separate plans. Two rclone aliases can still point to the same storage, so check the underlying location too.
+| Backend                 | Required fields    | Optional fields |
+| ----------------------- | ------------------ | --------------- |
+| `hostPath`              | `path`, `nodeName` | None            |
+| `persistentVolumeClaim` | `claimName`        | `subPath`       |
+| `rclone`                | `remote`, `path`   | `config`        |
+
+All three accept `repository.passwordSecretRef`. KubeRestic uses rclone for all remote storage. Direct Restic backend addresses such as `s3:` and `sftp:` are unsupported.
+
+Initialize a new repository once, before enabling the plan. For an existing repository, verify access with `restic snapshots` using the original password.
+
+The controller rejects identical or nested repository paths on the same node, namespaced claim, or rclone remote name, including suspended plans. Two rclone aliases can still point to the same storage, so check the underlying location too.
+
+## Upgrade plans that use `repository.uri`
+
+Save the original plan manifests before upgrading the CRD and controller. Pause the plans, wait for active Jobs to finish, and remove the old plans while the old controller can still process their finalizers. Keep the repositories and credentials.
+
+For a node directory, copy the old path to `hostPath.path` and set `hostPath.nodeName` to the node holding the data. For `rclone:offsite:backups/demo/archive`, set `rclone.remote` to `offsite` and `rclone.path` to `backups/demo/archive`. Preserve any password and config overrides. Apply the updated plans after the upgrade and verify the existing snapshots before resuming schedules.
 
 ## Shared credentials
 
-The worker reads defaults from the `kuberestic-credentials` Secret in the controller namespace. Create it once. Omit the second file for local repositories only. Keep Telegram and TLS keys separate.
+The worker reads defaults from the `kuberestic-credentials` Secret in the controller namespace. Create it once. Omit the second file if no plan needs shared rclone settings. Keep Telegram and TLS keys separate.
 
 ```sh
 kubectl -n kuberestic-system create secret generic kuberestic-credentials \
@@ -24,10 +40,10 @@ kubectl -n kuberestic-system create rolebinding kuberestic-worker-demo \
 
 The binding grants access to the **entire Secret**, including every remote in the config. Anyone able to run Pods as that ServiceAccount can access these values. An override does not revoke this permission. For isolated namespaces, omit the second command and provide all required references locally. Remove the binding before deleting or reusing a namespace.
 
-| Plan field                          | Default           | Override                                           |
-| ----------------------------------- | ----------------- | -------------------------------------------------- |
-| `repository.passwordSecretRef`      | `restic-password` | Secret in the plan namespace                       |
-| `repository.rclone` for remote URIs | `rclone.conf`     | Secret in the plan namespace or approved node file |
+| Plan field                     | Default           | Override                                           |
+| ------------------------------ | ----------------- | -------------------------------------------------- |
+| `repository.passwordSecretRef` | `restic-password` | Secret in the plan namespace                       |
+| `repository.rclone.config`     | `rclone.conf`     | Secret in the plan namespace or approved node file |
 
 The two choices are independent. A missing or invalid override fails the run. The worker never falls back to shared credentials for that field. Each Pod keeps the selected files in a private memory volume. Backup validation opens the repository with `restic --no-lock cat config` before scale-down. This checks the password and read access. Later writes can still fail. The upload uses the validated files even if a Secret changes. Check and prune Jobs resolve the same settings when they start.
 
@@ -35,18 +51,35 @@ The two choices are independent. A missing or invalid override fails the run. Th
 
 ```yaml
 repository:
-  uri: /srv/backups/demo/archive
+  hostPath:
+    path: /srv/backups/demo/archive
+    nodeName: worker-1
 ```
 
-A local URI must equal `<LOCAL_REPOSITORY_ROOT>/<namespace>/<plan-name>`. The directory must already exist on the worker node and be writable by the worker. For PVC sources the scheduler chooses the node. Prefer rclone with a Secret unless all eligible nodes provide the same repository and configuration. Keep repositories outside all source trees. A local repository on the same disk is useful for testing but cannot protect against disk loss.
+The path must equal `<LOCAL_REPOSITORY_ROOT>/<namespace>/<plan-name>`. Create a writable directory on the named node. Backup and maintenance Pods run on that node. A hostPath source must use the same node. Keep the repository outside source and staging directories. Storing backups on the source disk leaves them vulnerable to disk failure.
 
-## Remote repository
-
-For shared credentials, define the `offsite` remote in the shared config and supply just the URI.
+## Persistent volume claim
 
 ```yaml
 repository:
-  uri: rclone:offsite:backups/demo/archive
+  persistentVolumeClaim:
+    claimName: backups
+    subPath: websites/nginx
+```
+
+Use an existing writable filesystem PVC in the plan namespace with ReadWriteOnce or ReadWriteMany access. Use separate claims for the source, staging and repository. All volumes must be mountable together on the worker node. Incompatible volume topology can leave the Pod pending.
+
+Initialize Restic in the selected directory. Omit `subPath` to use the claim root. To share a claim across plans, choose disjoint subdirectories. Paths are relative and may contain ASCII letters, digits, spaces, hyphens, underscores and periods. Empty components, `.` and `..` are invalid.
+
+## Remote repository
+
+For shared credentials, define the `offsite` remote in the shared config and set the remote name and relative path.
+
+```yaml
+repository:
+  rclone:
+    remote: offsite
+    path: backups/demo/archive
 ```
 
 ## Plan-specific overrides
@@ -64,18 +97,19 @@ Use this fragment under `spec`. Choose a new path or supply the exact path to th
 
 ```yaml
 repository:
-  uri: rclone:offsite:backups/demo/archive
   passwordSecretRef:
     name: archive-password
     key: password
   rclone:
+    remote: offsite
+    path: backups/demo/archive
     config:
       secretRef:
         name: backup-rclone
         key: rclone.conf
 ```
 
-The URI has the form `rclone:<remote>:<path>`. The remote name may contain ASCII letters, digits, underscores, and hyphens. Use a relative path without empty, `.`, or `..` components.
+The worker builds `rclone:<remote>:<path>` for Restic. The remote name may contain ASCII letters, digits, underscores, and hyphens. Use a relative path without empty, `.`, or `..` components.
 
 ## Remote repository with a node file
 
@@ -83,6 +117,8 @@ Replace only the `rclone` block above if you manage the file on the worker node.
 
 ```yaml
 rclone:
+  remote: offsite
+  path: backups/demo/archive
   config:
     hostPath: /etc/kuberestic/rclone.conf
 ```

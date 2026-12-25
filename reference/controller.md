@@ -10,7 +10,7 @@ The [admission webhook](admission.md) always runs. The Deployment uses `--self-s
 | ----------------------- | ------------------------------------------ | --------------------------------------------------------------------------- |
 | `POD_NAMESPACE`         | Pod metadata, normally `kuberestic-system` | Controller namespace. Plans cannot target this namespace.                   |
 | `WORKER_IMAGE`          | `localhost/kuberestic:0.1.0`               | Image used by each worker step. Set the controller image to the same build. |
-| `LOCAL_REPOSITORY_ROOT` | `/srv/backups`                             | Local repository prefix. Append the namespace and plan name.                |
+| `LOCAL_REPOSITORY_ROOT` | `/srv/backups`                             | hostPath repository prefix. Append the namespace and plan name.             |
 | `RCLONE_CONFIG_PATH`    | `/etc/kuberestic/rclone.conf`              | Exact file path allowed for rclone on the node.                             |
 | `TELEGRAM_EVENTS`       | Five failure and warning events            | Comma-separated [event names](notifications.md).                            |
 
@@ -24,7 +24,7 @@ Install `deploy/worker/rbac.yaml` in each plan namespace. The RoleBinding grants
 
 ## Trust boundaries
 
-The operator excludes its own namespace and names beginning with `kube-`. It trusts plan authors to select host paths, coordinate other writers and keep repositories separate. Source mounts are read-only. Local repository and host staging paths are writable. Review [source and staging precautions](sources.md) before granting access.
+The operator excludes its own namespace and names beginning with `kube-`. It trusts plan authors to select host paths, coordinate other writers and keep repositories separate. Source mounts are read-only. Repository and host staging paths are writable. Review [source and staging precautions](sources.md) before granting access.
 
 When upgrading from the shared worker namespace, pause plans and finish recovery with the old controller first. Remove old plans and verify their CronJobs are gone before replacing the CRD. Remove obsolete worker bindings, configure namespace credentials, and recreate plans using the new schema. Keep the original passwords and repository data.
 

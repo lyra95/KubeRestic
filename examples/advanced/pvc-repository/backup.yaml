@@ -1,0 +1,14 @@
+apiVersion: kuberestic.io/v1alpha1
+kind: BackupPlan
+metadata:
+  name: website-archive
+spec:
+  schedule: "0 3 * * *"
+  timeZone: Etc/UTC
+  source:
+    persistentVolumeClaim:
+      claimName: website
+  repository:
+    persistentVolumeClaim:
+      claimName: backups
+      subPath: websites/nginx

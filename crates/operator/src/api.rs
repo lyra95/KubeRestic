@@ -133,26 +133,48 @@ impl Strategy {
 
 #[derive(Deserialize, Serialize, Clone, Debug, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+// kube expands oneOf into structural properties before the API server prunes unknown fields.
+#[schemars(!deny_unknown_fields)]
 pub struct Repository {
-    pub uri: String,
+    #[serde(flatten)]
+    pub backend: RepositoryBackend,
     pub password_secret_ref: Option<SecretKey>,
-    pub rclone: Option<Rclone>,
-}
-
-impl Repository {
-    pub fn is_remote(&self) -> bool {
-        self.uri.starts_with("rclone:")
-    }
-
-    pub fn needs_defaults(&self) -> bool {
-        self.password_secret_ref.is_none() || (self.is_remote() && self.rclone.is_none())
-    }
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Rclone {
-    pub config: ConfigFile,
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum RepositoryBackend {
+    HostPath {
+        path: String,
+        node_name: String,
+    },
+    PersistentVolumeClaim {
+        claim_name: String,
+        sub_path: Option<String>,
+    },
+    Rclone {
+        remote: String,
+        path: String,
+        config: Option<ConfigFile>,
+    },
+}
+
+impl Repository {
+    pub const fn rclone_config(&self) -> Option<&ConfigFile> {
+        match &self.backend {
+            RepositoryBackend::Rclone { config, .. } => config.as_ref(),
+            _ => None,
+        }
+    }
+
+    pub const fn needs_defaults(&self) -> bool {
+        self.password_secret_ref.is_none()
+            || matches!(self.backend, RepositoryBackend::Rclone { config: None, .. })
+    }
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, JsonSchema)]

@@ -22,4 +22,6 @@ spec:
         siblingDirectories:
           - assets
   repository:
-    uri: /srv/backups/nginx/sites
+    hostPath:
+      path: /srv/backups/nginx/sites
+      nodeName: worker-1

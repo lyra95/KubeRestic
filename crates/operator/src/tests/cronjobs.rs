@@ -9,8 +9,9 @@ use serde_json::{Value, json};
 use std::{fs, process::Command};
 use tempfile::tempdir;
 
-const EXAMPLES: [&str; 6] = [
+const EXAMPLES: [&str; 7] = [
     "basic",
+    "advanced/pvc-repository",
     "advanced/remote-storage",
     "advanced/validation",
     "advanced/maintenance",
@@ -201,7 +202,7 @@ fn remote_credentials_are_selected_independently() {
                 .clone_from(&overrides.password_secret_ref);
         }
         if config {
-            plan.spec.repository.rclone.clone_from(&overrides.rclone);
+            plan.spec.repository.backend.clone_from(&overrides.backend);
         }
         cfg.check(&plan).unwrap();
         let (_, job) = cronjob(

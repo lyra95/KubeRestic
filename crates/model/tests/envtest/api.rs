@@ -27,3 +27,29 @@ async fn stale_resource_version_cannot_overwrite_controller_changes() {
         "{error}"
     );
 }
+
+#[tokio::test]
+async fn repository_requires_exactly_one_backend() {
+    let fixture = Fixture::start().await;
+    for patch in [
+        json!({"hostPath":null}),
+        json!({"rclone":{"remote":"offsite","path":"archive"}}),
+        json!({"hostPath":null,"persistentVolumeClaim":{"subPath":"archive"}}),
+    ] {
+        let error = fixture
+            .patch(json!({"spec":{"repository":patch}}))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&error, kube::Error::Api(e) if e.code == 422),
+            "{error}"
+        );
+    }
+    fixture
+        .patch(json!({"spec":{"repository":{
+            "hostPath":null,
+            "persistentVolumeClaim":{"claimName":"backups","subPath":"archive"}
+        }}}))
+        .await
+        .unwrap();
+}

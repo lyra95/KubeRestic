@@ -1,4 +1,4 @@
-use crate::api::Repository;
+use crate::api::{Repository, RepositoryBackend};
 use anyhow::{Context, Result, ensure};
 use k8s_openapi::api::core::v1::Secret;
 use kube::{Api, Client};
@@ -28,12 +28,11 @@ pub async fn prepare(client: Client, repo: &Repository) -> Result<()> {
             .map(|_| Path::new("/keys/password")),
         &output.join("password"),
     )?;
-    if repo.is_remote() {
+    if matches!(repo.backend, RepositoryBackend::Rclone { .. }) {
         materialize(
             defaults.as_ref(),
             "rclone.conf",
-            repo.rclone
-                .as_ref()
+            repo.rclone_config()
                 .map(|_| Path::new("/config/rclone.conf")),
             &output.join("rclone.conf"),
         )?;

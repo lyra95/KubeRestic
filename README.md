@@ -10,7 +10,7 @@ KubeRestic is a simple, opinionated Kubernetes operator for scheduled Restic bac
 
 Back up an existing `hostPath` directory or a filesystem PVC. Optionally stop a single-replica Deployment or StatefulSet and copy the data to staging before uploading. [Choose a strategy](reference/sources.md).
 
-Store snapshots in a local Restic repository or a remote reached through rclone. The operator opens existing repositories before stopping workloads. Use [shared credentials or per-plan overrides](reference/repositories.md). Restore files with the [Restic CLI](reference/restore.md).
+Store snapshots in a Restic repository on a node directory, a PVC, or an rclone remote. The operator opens existing repositories before stopping workloads. Use [shared credentials or per-plan overrides](reference/repositories.md). Restore files with the [Restic CLI](reference/restore.md).
 
 The controller includes an [admission webhook](reference/admission.md). The default Deployment manages webhook certificates automatically. You can also supply your own TLS Secret.
 
@@ -32,7 +32,9 @@ spec:
       path: /srv/apps/demo/data
       nodeName: worker-1
   repository:
-    uri: /srv/backups/demo/archive
+    hostPath:
+      path: /srv/backups/demo/archive
+      nodeName: worker-1
 ```
 
 ## Examples
@@ -41,6 +43,7 @@ Start with the [basic plan](examples/basic/backup.yaml) above. Each [advanced ex
 
 | Goal                                                  | Example                                                        |
 | ----------------------------------------------------- | -------------------------------------------------------------- |
+| Back up one PVC to another                            | [PVC repository](examples/advanced/pvc-repository/backup.yaml) |
 | Send a PVC to an rclone remote                        | [Remote storage](examples/advanced/remote-storage/backup.yaml) |
 | Check files and directories before backup             | [Validation](examples/advanced/validation/backup.yaml)         |
 | Keep snapshots, prune unused data and check integrity | [Maintenance](examples/advanced/maintenance/backup.yaml)       |

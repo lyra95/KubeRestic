@@ -19,4 +19,6 @@ spec:
   validation:
     nonEmptyFiles: [proof]
   repository:
-    uri: /srv/backups/sample/archive
+    persistentVolumeClaim:
+      claimName: backups
+      subPath: archive

@@ -3,7 +3,7 @@ pub use workload::Workload;
 
 use crate::{
     Settings,
-    api::{BackupPlan, Source, StageVolume, WorkloadRef},
+    api::{BackupPlan, RepositoryBackend, Source, StageVolume, WorkloadRef},
 };
 use anyhow::{Context, Result, ensure};
 use k8s_openapi::api::core::v1::{PersistentVolumeClaim, PersistentVolumeClaimSpec, Volume};
@@ -66,17 +66,45 @@ pub fn check_spec(p: &BackupPlan) -> Result<()> {
     if let Some(q) = &spec.strategy.quiesce {
         ensure!(valid_name(&q.scale_down.name), "invalid workload name");
     }
-    let repo = &spec.repository.uri;
+    let repo = &spec.repository.backend;
+    match repo {
+        RepositoryBackend::HostPath { path, node_name } => {
+            ensure!(
+                absolute(path) && valid_name(node_name),
+                "invalid repository hostPath or nodeName"
+            );
+        }
+        RepositoryBackend::PersistentVolumeClaim { claim_name, .. } => {
+            ensure!(valid_name(claim_name), "invalid repository claim name");
+        }
+        RepositoryBackend::Rclone { .. } => {}
+    }
     match &spec.source {
         Source::HostPath { path, node_name } => {
             ensure!(
                 absolute(path) && valid_name(node_name),
                 "expected an absolute hostPath and nodeName"
             );
-            ensure!(separate(path, repo), "source overlaps repository");
+            if let RepositoryBackend::HostPath {
+                path: dest,
+                node_name: node,
+            } = repo
+            {
+                ensure!(
+                    node == node_name,
+                    "source and repository must use the same node"
+                );
+                ensure!(separate(path, dest), "source overlaps repository");
+            }
         }
         Source::PersistentVolumeClaim { claim_name } => {
             ensure!(valid_name(claim_name), "invalid source claim name");
+            if let RepositoryBackend::PersistentVolumeClaim {
+                claim_name: dest, ..
+            } = repo
+            {
+                ensure!(claim_name != dest, "source and repository must be distinct");
+            }
         }
     }
     match spec
@@ -94,7 +122,9 @@ pub fn check_spec(p: &BackupPlan) -> Result<()> {
                     ),
                 "expected a staging directory"
             );
-            ensure!(separate(&h.path, repo), "staging overlaps repository");
+            if let RepositoryBackend::HostPath { path, .. } = repo {
+                ensure!(separate(&h.path, path), "staging overlaps repository");
+            }
             if let Source::HostPath { path, .. } = &spec.source {
                 ensure!(separate(path, &h.path), "source overlaps staging");
             }
@@ -108,6 +138,12 @@ pub fn check_spec(p: &BackupPlan) -> Result<()> {
                 !matches!(&spec.source, Source::PersistentVolumeClaim{claim_name} if claim_name==&v.claim_name),
                 "source and staging must be distinct"
             );
+            if let RepositoryBackend::PersistentVolumeClaim { claim_name, .. } = repo {
+                ensure!(
+                    claim_name != &v.claim_name,
+                    "staging and repository must be distinct"
+                );
+            }
         }
         Some(StageVolume::Ephemeral(v)) => {
             check_claim(
@@ -141,7 +177,7 @@ pub fn check_claim(spec: &PersistentVolumeClaimSpec, writable: bool) -> Result<(
     );
     ensure!(
         !writable || modes.iter().any(|v| v != "ReadOnlyMany"),
-        "staging PVC must allow writes"
+        "PVC must allow writes"
     );
     Ok(())
 }
@@ -177,6 +213,9 @@ pub async fn resolve(client: &Client, settings: &Settings, p: &BackupPlan) -> Re
     {
         claim_uid(client, &ns, &v.claim_name, true).await?;
     }
+    if let RepositoryBackend::PersistentVolumeClaim { claim_name, .. } = &spec.repository.backend {
+        claim_uid(client, &ns, claim_name, true).await?;
+    }
     let workload = if let Some(q) = &spec.strategy.quiesce {
         let target = &q.scale_down;
         let work = Workload::load(client, &ns, target.kind, &target.name)
@@ -193,8 +232,52 @@ pub async fn resolve(client: &Client, settings: &Settings, p: &BackupPlan) -> Re
     ensure!(
         !plans.iter().any(|other| (other.namespace() != p.namespace()
             || other.name_any() != p.name_any())
-            && other.spec.repository.uri == spec.repository.uri),
-        "only one plan per repository URI is supported"
+            && repositories_overlap(p, other)),
+        "repositories must not overlap across plans"
     );
     Ok(Resolved { uid, workload })
+}
+
+pub fn repositories_overlap(plan: &BackupPlan, other: &BackupPlan) -> bool {
+    use RepositoryBackend::{HostPath, PersistentVolumeClaim, Rclone};
+    match (
+        &plan.spec.repository.backend,
+        &other.spec.repository.backend,
+    ) {
+        (
+            HostPath {
+                path: x,
+                node_name: node,
+            },
+            HostPath {
+                path: y,
+                node_name: other_node,
+            },
+        ) => node == other_node && !separate(x, y),
+        (
+            PersistentVolumeClaim {
+                claim_name: x,
+                sub_path,
+            },
+            PersistentVolumeClaim {
+                claim_name: y,
+                sub_path: other_path,
+            },
+        ) => {
+            plan.namespace() == other.namespace()
+                && x == y
+                && !matches!((sub_path, other_path), (Some(left), Some(right)) if separate(left, right))
+        }
+        (
+            Rclone {
+                remote: x, path, ..
+            },
+            Rclone {
+                remote: y,
+                path: other_path,
+                ..
+            },
+        ) => x == y && !separate(path, other_path),
+        _ => false,
+    }
 }

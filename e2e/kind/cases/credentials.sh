@@ -3,7 +3,17 @@
 sample exec writer-0 -- sh -ec 'echo volume-proof > /data/proof'
 before=$(sample get pod writer-0 -o jsonpath='{.metadata.uid}')
 sample patch --local -f e2e/kind/plan.yaml --type=merge -o yaml \
-    -p '{"spec":{"repository":{"passwordSecretRef":{"name":"custom-password","key":"password"}}}}' |
+    -p "
+spec:
+  repository:
+    persistentVolumeClaim: null
+    hostPath:
+      path: /srv/backups/sample/archive
+      nodeName: $node
+    passwordSecretRef:
+      name: custom-password
+      key: password
+" |
     sample create -f -
 sample wait --for=jsonpath='{.status.phase}'=Ready bplan/archive --timeout=90s
 uid=$(sample get bplan archive -o jsonpath='{.metadata.uid}')
