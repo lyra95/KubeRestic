@@ -115,7 +115,7 @@ async fn grant_worker_access(client: &kube::Client) {
         .unwrap();
     let mut binding = RoleBinding {
         role_ref: RoleRef {
-            api_group: "rbac.authorization.k8s.io".into(),
+            api_group: Some("rbac.authorization.k8s.io".into()),
             kind: "ClusterRole".into(),
             name: role.name_any(),
         },
