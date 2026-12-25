@@ -133,12 +133,16 @@ pub async fn run(step: &str) -> Result<i32> {
     match step {
         "validate" => {
             let plan = gate.wait(Phase::Pending).await?;
+            timeout(Duration::from_mins(2), async {
+                credentials::prepare(client, &plan.spec.repository).await?;
+                restic::preflight().await
+            })
+            .await
+            .context("repository preflight exceeded two minutes")??;
             let size = validate(source, &plan.spec.validation)?;
             if plan.spec.strategy.staging.is_some() {
                 check_space(size).await?;
             }
-            credentials::prepare(client, &plan.spec.repository).await?;
-            restic::preflight().await?;
             Ok(0)
         }
         "copy" => {

@@ -45,7 +45,7 @@ The binding grants access to the **entire Secret**, including every remote in th
 | `repository.passwordSecretRef` | `restic-password` | Secret in the plan namespace                       |
 | `repository.rclone.config`     | `rclone.conf`     | Secret in the plan namespace or approved node file |
 
-The two choices are independent. A missing or invalid override fails the run. The worker never falls back to shared credentials for that field. Each Pod keeps the selected files in a private memory volume. Backup validation opens the repository with `restic --no-lock cat config` before scale-down. This checks the password and read access. Later writes can still fail. The upload uses the validated files even if a Secret changes. Check and prune Jobs resolve the same settings when they start.
+The two choices are independent. A missing or invalid override fails the run. The worker never falls back to shared credentials for that field. Each Pod keeps the selected files in a private memory volume. Backup validation prepares credentials and opens the repository with `restic --no-lock cat config` before scanning the source. These two steps share a two-minute timeout. This checks the password and read access. Later writes can still fail. The upload uses the validated files even if a Secret changes. Check and prune Jobs resolve the same settings when they start.
 
 ## Local directory
 
