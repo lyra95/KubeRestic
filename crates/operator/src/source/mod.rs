@@ -1,3 +1,4 @@
+pub mod validation;
 mod workload;
 pub use workload::Workload;
 
@@ -63,6 +64,7 @@ impl Source {
 
 pub fn check_spec(p: &BackupPlan) -> Result<()> {
     let spec = &p.spec;
+    validation::compile(&spec.validation)?;
     if let Some(q) = &spec.strategy.quiesce {
         ensure!(valid_name(&q.scale_down.name), "invalid workload name");
     }

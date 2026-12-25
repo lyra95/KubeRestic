@@ -1,8 +1,8 @@
 mod credentials;
 pub mod restic;
-pub mod validation;
 
 use crate::api::{BackupPlan, Operation, Phase};
+use crate::source::validation::validate;
 use anyhow::{Context, Result, bail, ensure};
 use kube::{Api, Client, ResourceExt};
 use restic::{forget_args, restic_args};
@@ -11,7 +11,6 @@ use tokio::{
     process::Command,
     time::{sleep, timeout},
 };
-use validation::validate;
 
 struct Gate {
     api: Api<BackupPlan>,

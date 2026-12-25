@@ -90,7 +90,7 @@ Staging must be writable. The operator rejects the same claim or overlapping hos
 
 ## Reject a bad source early
 
-Validation paths are relative to the volume root. The worker always rejects an empty directory. Entries in these lists are checks, not filters on what gets backed up.
+Validation paths are relative to the volume root. Admission checks glob syntax and requires each sibling directory to be a single name. The worker checks the actual files before scale-down. The worker always rejects an empty directory. Entries in these lists are checks, not filters on what gets backed up.
 
 ```yaml
 validation:

@@ -1,4 +1,4 @@
-use crate::{fixtures::example, worker::validation::validate};
+use crate::{fixtures::example, source::validation::validate};
 use std::fs;
 use tempfile::tempdir;
 
@@ -32,4 +32,17 @@ fn validation_accepts_either_image_format_regardless_of_case() {
     assert!(validate(root.path(), &rules).is_err());
     fs::write(root.path().join("images/logo.JPG"), "image").unwrap();
     validate(root.path(), &rules).unwrap();
+}
+
+#[test]
+fn invalid_rules_fail_without_scanning_a_volume() {
+    let cfg = crate::fixtures::settings();
+    for invalid in ["", "/etc/passwd", "a//b", "../data", "bad["] {
+        let mut p = example("advanced/validation");
+        p.spec.validation.any_files = vec![invalid.into()];
+        assert!(cfg.check(&p).is_err(), "{invalid}");
+    }
+    let mut p = example("advanced/validation");
+    p.spec.validation.collections[0].sibling_directories = vec!["nested/assets".into()];
+    assert!(cfg.check(&p).is_err());
 }

@@ -6,7 +6,7 @@ use walkdir::WalkDir;
 
 fn pattern(value: &str, case_insensitive: bool) -> Result<GlobMatcher> {
     ensure!(
-        !value.starts_with('/') && !value.split('/').any(|part| matches!(part, "" | ".." | ".")),
+        !value.contains('\0') && !value.split('/').any(|part| matches!(part, "" | ".." | ".")),
         "validation paths must be relative"
     );
     Ok(GlobBuilder::new(value)
@@ -16,28 +16,51 @@ fn pattern(value: &str, case_insensitive: bool) -> Result<GlobMatcher> {
         .compile_matcher())
 }
 
+pub struct Compiled<'a> {
+    files: Vec<GlobMatcher>,
+    dirs: Vec<GlobMatcher>,
+    any: Vec<GlobMatcher>,
+    collections: Vec<(GlobMatcher, &'a [String], bool)>,
+}
+
+pub fn compile(rules: &Validation) -> Result<Compiled<'_>> {
+    let patterns = |values: &[String], insensitive| {
+        values
+            .iter()
+            .map(|value| {
+                pattern(value, insensitive)
+                    .with_context(|| format!("invalid validation pattern {value:?}"))
+            })
+            .collect::<Result<Vec<_>>>()
+    };
+    let mut collections = Vec::new();
+    for rule in &rules.collections {
+        for dir in &rule.sibling_directories {
+            ensure!(
+                !dir.contains(['/', '\0']) && !matches!(dir.as_str(), "." | ".." | ""),
+                "invalid sibling directory {dir:?}"
+            );
+        }
+        let matcher = pattern(&rule.file, false)
+            .with_context(|| format!("invalid collection pattern {:?}", rule.file))?;
+        collections.push((matcher, rule.sibling_directories.as_slice(), false));
+    }
+    Ok(Compiled {
+        files: patterns(&rules.non_empty_files, false)?,
+        dirs: patterns(&rules.directories, false)?,
+        any: patterns(&rules.any_files, true)?,
+        collections,
+    })
+}
+
 pub fn validate(root: &Path, rules: &Validation) -> Result<u64> {
-    let mut files = rules
-        .non_empty_files
-        .iter()
-        .map(|s| pattern(s, false))
-        .collect::<Result<Vec<_>>>()?;
-    let mut dirs = rules
-        .directories
-        .iter()
-        .map(|s| pattern(s, false))
-        .collect::<Result<Vec<_>>>()?;
-    let any = rules
-        .any_files
-        .iter()
-        .map(|s| pattern(s, true))
-        .collect::<Result<Vec<_>>>()?;
+    let Compiled {
+        mut files,
+        mut dirs,
+        any,
+        mut collections,
+    } = compile(rules)?;
     let mut found = any.is_empty();
-    let mut collections = rules
-        .collections
-        .iter()
-        .map(|r| Ok((pattern(&r.file, false)?, &r.sibling_directories, false)))
-        .collect::<Result<Vec<_>>>()?;
     let mut size = 0u64;
     let mut present = false;
     for entry in WalkDir::new(root).min_depth(1).follow_links(false) {
@@ -60,10 +83,6 @@ pub fn validate(root: &Path, rules: &Validation) -> Result<u64> {
                 *matched = true;
                 ensure!(len > 0, "empty collection");
                 for dir in *siblings {
-                    ensure!(
-                        !dir.contains('/') && !matches!(dir.as_str(), "." | ".." | ""),
-                        "invalid sibling name"
-                    );
                     let target = entry.path().with_file_name(dir);
                     ensure!(
                         target.symlink_metadata().is_ok_and(|m| m.is_dir()),
