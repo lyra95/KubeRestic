@@ -12,12 +12,18 @@ sample patch sts writer --type=merge -p '{"spec":{"persistentVolumeClaimRetentio
 sample rollout status sts/writer --timeout=90s
 echo "Unsafe scale-down rejected"
 
-sample patch --local -f e2e/kind/plan.yaml --type=merge -o yaml \
-    -p '{"spec":{"check":{"schedule":"99 0 * * *"}}}' >"$tmp/invalid-cron.yaml"
-if sample create --dry-run=server -f "$tmp/invalid-cron.yaml" 2>"$tmp/denial"; then
-    echo "Webhook accepted invalid check schedule" >&2
-    exit 1
-fi
-grep -q 'check dry run failed' "$tmp/denial"
+expect_denial() {
+    local patch=$1 reason=$2
+    sample patch --local -f e2e/kind/plan.yaml --type=merge -o yaml -p "$patch" >"$tmp/invalid.yaml"
+    if sample create --dry-run=server -f "$tmp/invalid.yaml" 2>"$tmp/denial"; then
+        echo "Webhook accepted invalid plan, expected $reason" >&2
+        exit 1
+    fi
+    grep -F "$reason" "$tmp/denial"
+}
+
+expect_denial '{"spec":{"check":{"schedule":"99 0 * * *"}}}' 'check dry run failed'
+expect_denial '{"spec":{"validation":{"nonEmptyFiles":["../data"]}}}' 'invalid validation pattern'
+expect_denial '{"spec":{"strategy":{"staging":{"volume":{"emptyDir":{"sizeLimit":"0"}}}}}}' 'sizeLimit must be positive'
 [[ -z $(sample get cronjobs -o name) ]]
-echo "Invalid check schedule rejected before creating any CronJob"
+echo "Invalid plans rejected before creating any CronJob"
