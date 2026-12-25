@@ -23,11 +23,9 @@ async fn main() -> Result<ExitCode> {
             };
             start(
                 Settings {
-                    namespace: env::var("POD_NAMESPACE")
-                        .context("missing or invalid POD_NAMESPACE")?,
-                    image: env::var("WORKER_IMAGE").context("missing or invalid WORKER_IMAGE")?,
-                    local_root: env::var("LOCAL_REPOSITORY_ROOT")
-                        .context("missing or invalid LOCAL_REPOSITORY_ROOT")?,
+                    namespace: env::var("POD_NAMESPACE").unwrap_or_default(),
+                    image: env::var("WORKER_IMAGE").unwrap_or_default(),
+                    local_root: env::var("LOCAL_REPOSITORY_ROOT").unwrap_or_default(),
                     rclone_path: match env::var("RCLONE_CONFIG_PATH") {
                         Ok(path) => path,
                         Err(env::VarError::NotPresent) => String::new(),

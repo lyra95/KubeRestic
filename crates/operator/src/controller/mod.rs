@@ -1,5 +1,6 @@
 pub mod jobs;
 pub mod recovery;
+mod startup;
 
 use crate::{
     Settings,
@@ -38,8 +39,19 @@ pub struct ContextData {
 /// # Errors
 /// Returns an error if client initialization or webhook serving fails.
 pub async fn start(settings: Settings, self_signed: bool) -> Result<()> {
-    settings.validate()?;
-    let alerts = Alerts::from_env()?;
+    let alerts = match settings.validate().and_then(|()| Alerts::from_env()) {
+        Ok(alerts) => alerts,
+        Err(error) => {
+            // A local invocation with invalid settings must never touch the user's current context.
+            if let Ok(config) = kube::Config::incluster()
+                && let Ok(client) = Client::try_from(config)
+                && let Err(e) = ContextData::new(client, settings).recover_stops().await
+            {
+                eprintln!("startup recovery unavailable: {e:#}");
+            }
+            return Err(error);
+        }
+    };
     let client = Client::try_default().await?;
     let mut ctx = ContextData::new(client, settings);
     ctx.alerts = alerts;

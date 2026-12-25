@@ -118,3 +118,29 @@ async fn deletion_restores_before_removing_schedules_and_finalizer() {
     assert_eq!(state.jobs, Vec::<serde_json::Value>::new());
     assert!(state.plan.is_null());
 }
+
+#[tokio::test]
+async fn startup_failure_restores_only_the_owned_stop_and_revokes_copy() {
+    use k8s_openapi::api::apps::v1::Deployment;
+    use kube::Api;
+    use kuberestic::{BackupPlan, ContextData, MARKER, fixtures::settings};
+    for owned in [true, false] {
+        let mut state = copying().await;
+        if !owned {
+            state.app["metadata"]["annotations"][MARKER] = json!("someone-else");
+        }
+        let client = state.client().await;
+        let ctx = ContextData::new(client.clone(), settings());
+        ctx.recover_stops().await.unwrap();
+        let app = Api::<Deployment>::namespaced(client.clone(), "wordpress")
+            .get("wordpress")
+            .await
+            .unwrap();
+        let plan = Api::<BackupPlan>::namespaced(client, "wordpress")
+            .get("wordpress")
+            .await
+            .unwrap();
+        assert_eq!(app.spec.replicas, Some(i32::from(owned)));
+        assert_eq!(plan.status.unwrap().active.unwrap().aborted, owned);
+    }
+}
