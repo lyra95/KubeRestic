@@ -1,5 +1,6 @@
 mod credentials;
 pub mod restic;
+mod storage;
 
 use crate::api::{BackupPlan, Operation, Phase};
 use crate::source::validation::validate;
@@ -139,6 +140,7 @@ pub async fn run(step: &str) -> Result<i32> {
             })
             .await
             .context("repository preflight exceeded two minutes")??;
+            storage::check_mounts(&plan.spec)?;
             let size = validate(source, &plan.spec.validation)?;
             if plan.spec.strategy.staging.is_some() {
                 check_space(size).await?;

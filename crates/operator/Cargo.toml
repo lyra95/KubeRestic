@@ -30,10 +30,10 @@ serde.workspace = true
 serde_json.workspace = true
 serde_yaml_ng.workspace = true
 test-support = { workspace = true, optional = true }
+tempfile.workspace = true
 time.workspace = true
 tokio.workspace = true
 walkdir.workspace = true
 
 [dev-dependencies]
-tempfile.workspace = true
 test-support.workspace = true
