@@ -42,13 +42,6 @@ operator annotate secret kuberestic-tls kuberestic.io/self-signed-
 version=$(operator get secret kuberestic-tls -o jsonpath='{.metadata.resourceVersion}')
 operator patch deploy kuberestic-controller --type=json -p '[{"op":"remove","path":"/spec/template/spec/containers/0/args/1"}]'
 operator rollout status deployment/kuberestic-controller --timeout=120s
-# Service routing may lag behind the replacement Pod's readiness.
-deadline=$((SECONDS + 30))
-until sample create --dry-run=server -f e2e/kind/plan.yaml; do
-    if ((SECONDS >= deadline)); then
-        exit 1
-    fi
-    sleep 1
-done
+source e2e/kind/wait-for-admission.sh
 [[ $(operator get secret kuberestic-tls -o jsonpath='{.metadata.resourceVersion}') == "$version" ]]
 echo "External TLS Secret preserved"

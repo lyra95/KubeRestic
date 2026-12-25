@@ -68,7 +68,7 @@ Choose a narrower target for local development.
 | `make test-mock`        | Controller and admission scenarios with `kube-fake-client`                      |
 | `make test-model`       | Stateright recovery model only                                                  |
 | `make test-envtest`     | BackupPlan lifecycle against an isolated Kubernetes API server and etcd         |
-| `make test-kind`        | Both end-to-end cases on one disposable cluster                                 |
+| `make test-kind`        | All end-to-end cases on one disposable cluster                                  |
 
 ## Test against the API server
 
@@ -114,6 +114,7 @@ Run each case individually from the repository root. Each invocation includes se
 - `make test-kind-admission` checks that the API server rejects a plan when scaling down would delete StatefulSet claims.
 - `make test-kind-backup-restore` runs a backup from the generated CronJob, checks that the writer restarts, restores the file with Restic, and verifies CronJob cleanup.
 - `make test-kind-credentials` verifies that failed password overrides leave the writer running and a valid override needs no shared access.
+- `make test-kind-worker-start` verifies cleanup of a scheduled Job blocked by a missing host directory while the writer stays online.
 - `make test-kind-tls` forces a CA change and checks admission and plan identity across rotation. It then verifies that external mode preserves the supplied Secret.
 
 ## Change the API
