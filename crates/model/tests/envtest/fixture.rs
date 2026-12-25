@@ -44,6 +44,7 @@ impl Fixture {
             .create(&PostParams::default(), &account)
             .await
             .unwrap();
+        grant_worker_access(&client).await;
         let mut node = Node::default();
         node.metadata.name = Some("worker-1".into());
         Api::<Node>::all(client.clone())
@@ -53,6 +54,10 @@ impl Fixture {
         let plans = Api::namespaced(client.clone(), "demo");
         let mut plan = BackupPlan::new(NAME, example("advanced/maintenance").spec);
         plan.spec.suspend = true;
+        plan.spec.repository.password_secret_ref = example("advanced/remote-storage")
+            .spec
+            .repository
+            .password_secret_ref;
         let created = plans.create(&PostParams::default(), &plan).await.unwrap();
         Self {
             _server: server,
@@ -95,4 +100,36 @@ impl Fixture {
         schedules.sort_unstable();
         schedules
     }
+}
+
+async fn grant_worker_access(client: &kube::Client) {
+    use k8s_openapi::api::rbac::v1::{ClusterRole, RoleBinding, RoleRef, Subject};
+    let role = test_support::deploy::cluster_roles()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.name_any() == "kuberestic-worker")
+        .unwrap();
+    Api::<ClusterRole>::all(client.clone())
+        .create(&PostParams::default(), &role)
+        .await
+        .unwrap();
+    let mut binding = RoleBinding {
+        role_ref: RoleRef {
+            api_group: "rbac.authorization.k8s.io".into(),
+            kind: "ClusterRole".into(),
+            name: role.name_any(),
+        },
+        subjects: Some(vec![Subject {
+            kind: "ServiceAccount".into(),
+            name: "kuberestic-worker".into(),
+            namespace: Some("demo".into()),
+            ..Subject::default()
+        }]),
+        ..RoleBinding::default()
+    };
+    binding.metadata.name = Some("kuberestic-worker".into());
+    Api::<RoleBinding>::namespaced(client.clone(), "demo")
+        .create(&PostParams::default(), &binding)
+        .await
+        .unwrap();
 }

@@ -1,10 +1,9 @@
+use crate::access::DEFAULTS;
 use crate::api::{Repository, RepositoryBackend};
 use anyhow::{Context, Result, ensure};
 use k8s_openapi::api::core::v1::Secret;
 use kube::{Api, Client};
 use std::{env, fs, io::Write, path::Path};
-
-const DEFAULTS: &str = "kuberestic-credentials";
 
 pub async fn prepare(client: Client, repo: &Repository) -> Result<()> {
     let defaults = if repo.needs_defaults() {

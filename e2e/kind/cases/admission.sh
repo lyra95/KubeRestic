@@ -28,5 +28,14 @@ expect_denial '{"spec":{"strategy":{"staging":{"volume":{"emptyDir":{"sizeLimit"
 sample delete serviceaccount kuberestic-worker
 expect_denial '{}' 'missing ServiceAccount sample/kuberestic-worker'
 sample apply -f deploy/worker/rbac.yaml
+sample delete rolebinding kuberestic-worker
+expect_denial '{}' 'cannot get backupplans sample/archive'
+sample apply -f deploy/worker/rbac.yaml
+k -n kuberestic-system delete rolebinding kuberestic-worker-sample
+expect_denial '{}' 'cannot get secrets kuberestic-system/kuberestic-credentials'
+sample patch --local -f e2e/kind/plan.yaml --type=merge -o yaml \
+    -p '{"spec":{"repository":{"passwordSecretRef":{"name":"local","key":"password"}}}}' |
+    sample create --dry-run=server -f -
+grant_defaults
 [[ -z $(sample get cronjobs -o name) ]]
 echo "Invalid plans rejected before creating any CronJob"

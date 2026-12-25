@@ -62,6 +62,17 @@ impl Cluster {
             objects.push(self.worker.clone());
         }
         ClientBuilder::new()
+            .with_resource::<k8s_openapi::api::authorization::v1::SubjectAccessReview>()
+            .with_interceptor_funcs(
+                kube_fake_client::interceptor::Funcs::new().create(|request| {
+                    if request.object["kind"] == "SubjectAccessReview" {
+                        let mut response = request.object.clone();
+                        response["status"] = json!({"allowed":true});
+                        return Ok(Some(response));
+                    }
+                    Ok(None)
+                }),
+            )
             .with_resource::<BackupPlan>()
             .with_status_subresource::<BackupPlan>()
             .with_runtime_objects(objects)
