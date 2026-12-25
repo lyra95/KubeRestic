@@ -6,10 +6,43 @@ use crate::{
     api::{BackupPlan, Phase},
     source::Workload,
 };
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
+use k8s_openapi::api::authorization::v1::{ResourceAttributes, SelfSubjectAccessReview};
+use kube::api::PostParams;
 use kube::{Api, ResourceExt, api::ListParams};
 
 impl ContextData {
+    pub(super) async fn initialize(
+        &self,
+        manager: &crate::tls::Manager,
+    ) -> Result<crate::tls::Active> {
+        // Listing and watching plans are the only operations required across all namespaces.
+        Api::<BackupPlan>::all(self.client.clone())
+            .list_metadata(&ListParams::default().limit(1))
+            .await
+            .context("cannot list BackupPlans, check the CRD and controller RBAC")?;
+        let mut review = SelfSubjectAccessReview::default();
+        review.spec.resource_attributes = Some(ResourceAttributes {
+            group: Some("kuberestic.io".into()),
+            resource: Some("backupplans".into()),
+            verb: Some("watch".into()),
+            ..ResourceAttributes::default()
+        });
+        let reviews = Api::<SelfSubjectAccessReview>::all(self.client.clone());
+        let response = reviews
+            .create(&PostParams::default(), &review)
+            .await
+            .context("cannot verify BackupPlan watch permission")?;
+        ensure!(
+            response.status.is_some_and(|s| s.allowed),
+            "controller cannot watch BackupPlans across namespaces"
+        );
+        manager
+            .initialize()
+            .await
+            .context("webhook TLS initialization failed")
+    }
+
     /// Best-effort recovery before exiting on a startup error. Never grant new work.
     ///
     /// # Errors

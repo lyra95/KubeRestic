@@ -57,13 +57,13 @@ pub async fn start(settings: Settings, self_signed: bool) -> Result<()> {
     ctx.alerts = alerts;
     let manager =
         crate::tls::Manager::new(ctx.client.clone(), &ctx.settings.namespace, self_signed);
-    let active = match manager.initialize().await {
+    let active = match ctx.initialize(&manager).await {
         Ok(active) => active,
         Err(error) => {
             if let Err(e) = ctx.recover_stops().await {
                 eprintln!("startup recovery unavailable: {e:#}");
             }
-            return Err(error).context("webhook TLS initialization failed");
+            return Err(error);
         }
     };
     let webhook = crate::webhook::serve(ctx.client.clone(), ctx.settings.clone(), manager, active);
