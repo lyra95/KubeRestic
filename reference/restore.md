@@ -27,6 +27,17 @@ A successful `cmp` exits silently. The final line should print `first backup`.
 
 For another plan, substitute its namespace, name, and repository. For rclone, set `RCLONE_CONFIG` to the corresponding configuration file. Select an explicit snapshot ID when you need a particular recovery point.
 
+## Compare the current directory with a snapshot
+
+For the direct backup above, preview the changes that restoring the snapshot would make to the source. Keep `--dry-run` in the command. Without it, `--delete` can remove files created since the backup.
+
+```sh
+restic restore latest:/source --host kuberestic --tag "$tag" \
+  --target /srv/apps/demo/data --dry-run --delete -vv
+```
+
+For a staged plan named `archive`, use `latest:/snapshots/archive` instead. The preview reports files present only in the current directory as deletions. It can exit successfully even when differences exist. Review the output and account for writes since the snapshot. To check the repository data itself, use `restic check --read-data`.
+
 ## Return data to an application
 
 1. [Suspend the plan](operations.md) and let active work finish. Stop every process writing to the source.
