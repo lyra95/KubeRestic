@@ -10,6 +10,8 @@ The root `Cargo.toml` defines dependency versions, package metadata, profiles, a
 - [`kuberestic-model`](../crates/model) runs the explorer and contains the controller scenarios and API server integration tests. It enables the operator's `fixtures` feature for `BackupPlan` and controller settings. Stateright is a dependency of this package only.
 - [`kuberestic-test-support`](../crates/test-support) provides workspace paths, manifest loaders and Kubernetes fixtures. It is independent of the operator. The default operator build excludes it.
 
+Use the [validation guide](coding-style/validation.md) to decide when to reject a configuration and which checks to repeat at run time.
+
 ## Test layout
 
 - Put tests that need internal APIs in the [operator test modules](../crates/operator/src/tests/) by feature. Keep tests of private helpers beside their implementation.
