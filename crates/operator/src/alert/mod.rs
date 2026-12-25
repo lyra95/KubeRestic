@@ -39,10 +39,10 @@ pub struct Alerts {
 }
 
 impl Alerts {
-    pub fn from_env() -> Self {
-        Self {
-            telegram: Telegram::from_env(),
-        }
+    pub fn from_env() -> anyhow::Result<Self> {
+        Ok(Self {
+            telegram: Telegram::from_env()?,
+        })
     }
 
     pub async fn notify(&self, plan: &BackupPlan, event: Event) {

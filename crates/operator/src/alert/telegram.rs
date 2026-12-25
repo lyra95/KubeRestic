@@ -1,6 +1,8 @@
 use super::Event;
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use std::{env, fs, io::ErrorKind, path::Path, time::Duration};
+
+const ROOT: &str = "/etc/kuberestic/telegram";
 
 pub(super) struct Telegram {
     pub(super) events: Vec<Event>,
@@ -8,15 +10,21 @@ pub(super) struct Telegram {
 }
 
 impl Telegram {
-    pub fn from_env() -> Option<Self> {
-        let events = env::var("TELEGRAM_EVENTS").unwrap_or_default();
-        match Self::configure(&events) {
-            Ok(config) => config,
-            Err(e) => {
-                eprintln!("Telegram disabled: {e}");
-                None
-            }
+    pub fn from_env() -> Result<Option<Self>> {
+        let events = match env::var("TELEGRAM_EVENTS") {
+            Ok(events) => events,
+            Err(env::VarError::NotPresent) => return Ok(None),
+            Err(error) => return Err(error).context("invalid TELEGRAM_EVENTS"),
+        };
+        Self::startup(&events, Path::new(ROOT))
+    }
+
+    fn startup(events: &str, root: &Path) -> Result<Option<Self>> {
+        let config = Self::configure(events).context("invalid TELEGRAM_EVENTS")?;
+        if config.is_some() {
+            Self::credentials(root).context("invalid Telegram credentials")?;
         }
+        Ok(config)
     }
 
     fn configure(events: &str) -> Result<Option<Self>> {
@@ -54,7 +62,7 @@ impl Telegram {
     }
 
     pub async fn send(&self, message: &str) -> Result<()> {
-        let Some((token, chat)) = Self::credentials(Path::new("/etc/kuberestic/telegram"))? else {
+        let Some((token, chat)) = Self::credentials(Path::new(ROOT))? else {
             return Ok(());
         };
         let response = self
@@ -109,7 +117,7 @@ mod tests {
     #[test]
     fn empty_events_disable_telegram_and_unknown_events_are_rejected() {
         assert!(Telegram::configure("").unwrap().is_none());
-        assert!(Telegram::configure("Typo").is_err());
+        assert!(Telegram::startup("Typo", Path::new(ROOT)).is_err());
     }
 
     #[test]
@@ -117,9 +125,11 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         fs::write(root.join("restic-password"), "unused").unwrap();
+        assert!(Telegram::startup("BackupFailed", root).unwrap().is_some());
         assert!(Telegram::credentials(root).unwrap().is_none());
         fs::write(root.join("token"), "token").unwrap();
-        assert!(Telegram::credentials(root).is_err());
+        assert!(Telegram::startup("BackupFailed", root).is_err());
+        assert!(Telegram::startup("", root).unwrap().is_none());
         fs::write(root.join("chat"), "first\n").unwrap();
         assert_eq!(Telegram::credentials(root).unwrap().unwrap().1, "first");
         fs::write(root.join("chat"), "second").unwrap();

@@ -20,13 +20,13 @@ Edit `TELEGRAM_EVENTS` in `deploy/deployment.yaml`. The supplied manifest select
 | `PruneFailed`     | The prune run fails.                                                                                                    |
 | `CheckFailed`     | The repository check fails.                                                                                             |
 
-Apply the edited Deployment to change the event list. Names are case-sensitive. An unknown name disables Telegram and produces a controller log entry. Removing or emptying the variable disables delivery.
+Apply the edited Deployment to change the event list. Names are case-sensitive. An unknown name prevents controller startup. Removing or emptying the variable disables delivery.
 
 ## Supply the credentials
 
 Add the keys `telegram-token` and `telegram-chat` to the `backup-credentials` Secret in the controller namespace through your secret manager. Keep Telegram credentials out of the plan namespaces. The controller mounts only the two Telegram keys and reads them for each selected event. A rotated value takes effect after Kubernetes updates the projected files.
 
-If both keys are absent, delivery stays off. If only one key is present, the controller logs a delivery error. A message contains the namespace, plan name, and event, for example `demo/archive BackupWarning`.
+If both keys are absent, delivery stays off. With events enabled, providing only one key prevents startup. An incomplete rotation after startup produces a delivery error. A message contains the namespace, plan name, and event, for example `demo/archive BackupWarning`.
 
 ## Detect a missing run
 

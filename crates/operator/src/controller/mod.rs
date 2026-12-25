@@ -39,9 +39,10 @@ pub struct ContextData {
 /// Returns an error if client initialization or webhook serving fails.
 pub async fn start(settings: Settings, self_signed: bool) -> Result<()> {
     settings.validate()?;
+    let alerts = Alerts::from_env()?;
     let client = Client::try_default().await?;
     let mut ctx = ContextData::new(client, settings);
-    ctx.alerts = Alerts::from_env();
+    ctx.alerts = alerts;
     let webhook = crate::webhook::serve(ctx.client.clone(), ctx.settings.clone(), self_signed);
     let plans = Api::<BackupPlan>::all(ctx.client.clone());
     let controller = Controller::new(plans, watcher::Config::default())
