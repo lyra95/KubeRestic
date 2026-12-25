@@ -40,6 +40,7 @@ impl Cluster {
         let mut objects = vec![
             self.plan.clone(),
             self.app.clone(),
+            json!({"apiVersion":"v1","kind":"Node","metadata":{"name":"worker-1"}}),
             json!({
                 "apiVersion": "v1",
                 "kind": "PersistentVolumeClaim",

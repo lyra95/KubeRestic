@@ -1,5 +1,8 @@
 use envtest::{Environment, Server};
-use k8s_openapi::api::{batch::v1::CronJob, core::v1::Namespace};
+use k8s_openapi::api::{
+    batch::v1::CronJob,
+    core::v1::{Namespace, Node},
+};
 use kube::{
     Api, ResourceExt,
     api::{ListParams, Patch, PatchParams, PostParams},
@@ -35,6 +38,12 @@ impl Fixture {
             .await
             .unwrap();
 
+        let mut node = Node::default();
+        node.metadata.name = Some("worker-1".into());
+        Api::<Node>::all(client.clone())
+            .create(&PostParams::default(), &node)
+            .await
+            .unwrap();
         let plans = Api::namespaced(client.clone(), "demo");
         let mut plan = BackupPlan::new(NAME, example("advanced/maintenance").spec);
         plan.spec.suspend = true;

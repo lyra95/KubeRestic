@@ -39,6 +39,14 @@ pub struct BackupPlanSpec {
 }
 
 impl BackupPlanSpec {
+    pub fn worker_node(&self) -> Option<&str> {
+        match (&self.repository.backend, &self.source) {
+            (RepositoryBackend::HostPath { node_name, .. }, _)
+            | (_, Source::HostPath { node_name, .. }) => Some(node_name),
+            _ => None,
+        }
+    }
+
     pub(crate) fn schedules(&self) -> Vec<(Operation, &str)> {
         let mut result = vec![(Operation::Backup, self.schedule.as_str())];
         if let Some(p) = &self.prune {

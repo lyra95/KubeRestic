@@ -67,3 +67,17 @@ async fn admission_and_execution_reject_delete_on_scale() {
     assert_eq!(state.app["spec"]["replicas"], 1);
     assert_eq!(state.phase(), "Failed");
 }
+
+#[tokio::test]
+async fn missing_host_node_is_rejected() {
+    let mut state = Cluster::new();
+    state.plan["spec"]["source"]["hostPath"]["nodeName"] = json!("missing-node");
+    let response = admit(&state, "CREATE").await;
+    assert_eq!(response["allowed"], false);
+    assert!(
+        response["status"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("missing-node")
+    );
+}

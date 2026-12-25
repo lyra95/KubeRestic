@@ -1,6 +1,4 @@
-use crate::api::{
-    BackupPlan, BackupPlanSpec, Operation, Repository, RepositoryBackend, SecretKey, Source,
-};
+use crate::api::{BackupPlan, BackupPlanSpec, Operation, Repository, RepositoryBackend, SecretKey};
 use crate::{Settings, source::Resolved};
 use anyhow::{Context, Result};
 use k8s_openapi::api::batch::v1::CronJob;
@@ -196,13 +194,15 @@ fn worker_template(
     base_env: &[Value],
 ) -> Value {
     let repo = &spec.repository;
-    let affinity = match (&repo.backend, &spec.source) {
-        (RepositoryBackend::HostPath { node_name, .. }, _)
-        | (_, Source::HostPath { node_name, .. }) => {
-            json!({"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchFields":[{"key":"metadata.name","operator":"In","values":[node_name]}]}]}}})
+    let affinity = spec.worker_node().map(|node_name| json!({
+        "nodeAffinity": {
+            "requiredDuringSchedulingIgnoredDuringExecution": {
+                "nodeSelectorTerms": [{
+                    "matchFields": [{"key":"metadata.name","operator":"In","values":[node_name]}]
+                }]
+            }
         }
-        _ => Value::Null,
-    };
+    }));
     let container = |step: &str, mounts: Vec<Value>, env: &[Value]| {
         let mut capabilities = vec!["DAC_READ_SEARCH"];
         // Staged data keeps source ownership and may contain read-only directories.

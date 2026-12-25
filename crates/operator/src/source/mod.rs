@@ -212,6 +212,17 @@ pub async fn resolve(client: &Client, settings: &Settings, p: &BackupPlan) -> Re
     settings.check(p)?;
     let ns = p.namespace().context("missing plan namespace")?;
     let spec = &p.spec;
+    if let Some(node_name) = spec.worker_node() {
+        let nodes = Api::<k8s_openapi::api::core::v1::Node>::all(client.clone());
+        let node = nodes
+            .get_opt(node_name)
+            .await?
+            .with_context(|| format!("hostPath node {node_name} does not exist"))?;
+        ensure!(
+            node.metadata.deletion_timestamp.is_none(),
+            "hostPath node {node_name} is terminating"
+        );
+    }
     let uid = match &spec.source {
         Source::HostPath { .. } => "hostpath".to_owned(),
         Source::PersistentVolumeClaim { claim_name } => {
