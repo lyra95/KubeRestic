@@ -1,0 +1,33 @@
+# Configure Telegram alerts
+
+The controller uses one Telegram configuration for all plans. Workers receive the Restic credentials they need. Telegram credentials stay in the controller Pod.
+
+## Select events
+
+Edit `TELEGRAM_EVENTS` in `deploy/deployment.yaml`. The supplied manifest selects five failure and warning events.
+
+```yaml
+- name: TELEGRAM_EVENTS
+  value: BackupFailed,BackupWarning,RestoreFailed,PruneFailed,CheckFailed
+```
+
+| Event             | When it fires                                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `BackupFailed`    | The controller records a failed backup run, including preparation or retention failures.                                |
+| `BackupWarning`   | The backup container exits with Restic code 3. Some data may be missing.                                                |
+| `BackupSucceeded` | A backup run succeeds. Opt in to include this event.                                                                    |
+| `RestoreFailed`   | The controller encounters an error during workload coordination or the downtime deadline expires. Inspect the workload. |
+| `PruneFailed`     | The prune run fails.                                                                                                    |
+| `CheckFailed`     | The repository check fails.                                                                                             |
+
+Apply the edited Deployment to change the event list. Names are case-sensitive. An unknown name disables Telegram and produces a controller log entry. Removing or emptying the variable disables delivery.
+
+## Supply the credentials
+
+Add the keys `telegram-token` and `telegram-chat` to the `backup-credentials` Secret in the controller namespace through your secret manager. Keep Telegram credentials out of the plan namespaces. The controller mounts only the two Telegram keys and reads them for each selected event. A rotated value takes effect after Kubernetes updates the projected files.
+
+If both keys are absent, delivery stays off. If only one key is present, the controller logs a delivery error. A message contains the namespace, plan name, and event, for example `demo/archive BackupWarning`.
+
+## Detect a missing run
+
+Notifications are best effort. An unavailable controller cannot send an alert and there is no delivery retry queue. Monitor the age of `status.lastBackupTime` externally against each plan's schedule. A successful maintenance run can change `status.phase` without advancing the last successful backup time.

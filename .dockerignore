@@ -1,0 +1,9 @@
+*
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!licenses
+!licenses/restic-LICENSE
+!licenses/rclone-COPYING
+!crates
+!crates/**

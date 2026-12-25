@@ -1,0 +1,29 @@
+apiVersion: kuberestic.io/v1alpha1
+kind: BackupPlan
+metadata:
+  name: sites
+spec:
+  suspend: true
+  schedule: "0 3 * * *"
+  timeZone: Etc/UTC
+  source:
+    hostPath:
+      path: /srv/apps/nginx/sites
+      nodeName: worker-1
+  validation:
+    nonEmptyFiles:
+      - index.html
+    directories:
+      - images
+    anyFiles:
+      - "images/**/*.jpg"
+      - "images/**/*.png"
+    collections:
+      - file: "*/index.html"
+        siblingDirectories:
+          - assets
+  repository:
+    uri: /srv/backups/nginx/sites
+    passwordSecretRef:
+      name: backup-credentials
+      key: restic-password

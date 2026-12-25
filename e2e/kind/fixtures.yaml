@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: sample
+spec:
+  capacity:
+    storage: 64Mi
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  hostPath:
+    path: /srv/apps/sample
+    type: Directory
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: writer
+spec:
+  serviceName: writer
+  selector:
+    matchLabels:
+      app: writer
+  template:
+    metadata:
+      labels:
+        app: writer
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: writer
+          image: localhost/kuberestic:kind-e2e
+          command: ["sleep", "infinity"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        storageClassName: ""
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 64Mi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: verifier
+spec:
+  containers:
+    - name: verifier
+      image: localhost/kuberestic:kind-e2e
+      command: ["sleep", "infinity"]
+      env:
+        - name: RESTIC_PASSWORD_FILE
+          value: /keys/restic-password
+      volumeMounts:
+        - name: password
+          mountPath: /keys
+          readOnly: true
+        - name: repositories
+          mountPath: /repos
+  volumes:
+    - name: password
+      secret:
+        secretName: backup-credentials
+    - name: repositories
+      hostPath:
+        path: /srv/backups/sample
+        type: Directory

@@ -1,0 +1,28 @@
+apiVersion: kuberestic.io/v1alpha1
+kind: BackupPlan
+metadata:
+  name: wordpress
+spec:
+  suspend: true
+  schedule: "0 4 * * *"
+  timeZone: Etc/UTC
+  source:
+    hostPath:
+      path: /srv/apps/wordpress
+      nodeName: worker-1
+  strategy:
+    quiesce:
+      scaleDown:
+        kind: Deployment
+        name: wordpress
+        maxDowntime: 10m
+    staging:
+      method: Copy
+  repository:
+    uri: rclone:offsite:backups/wordpress
+    passwordSecretRef:
+      name: backup-credentials
+      key: restic-password
+    rclone:
+      config:
+        hostPath: /etc/kuberestic/rclone.conf

@@ -1,0 +1,27 @@
+apiVersion: kuberestic.io/v1alpha1
+kind: BackupPlan
+metadata:
+  name: maintenance
+spec:
+  suspend: true
+  schedule: "0 3 * * *"
+  timeZone: Etc/UTC
+  source:
+    hostPath:
+      path: /srv/apps/demo/data
+      nodeName: worker-1
+  repository:
+    uri: /srv/backups/demo/maintenance
+    passwordSecretRef:
+      name: backup-credentials
+      key: restic-password
+  retention:
+    daily: 7
+    weekly: 4
+    monthly: 6
+  prune:
+    schedule: "0 6 * * 0"
+    maxUnusedPercent: 5
+  check:
+    schedule: "0 7 * * 0"
+    readDataSubsetPercent: 100

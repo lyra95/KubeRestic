@@ -1,0 +1,81 @@
+use crate::{
+    api::{ConfigFile, SecretKey},
+    fixtures::{example, settings},
+};
+
+#[test]
+fn plans_cannot_target_system_namespaces_or_qualified_names() {
+    let cfg = settings();
+    let mut p = example("advanced/deployment");
+    for ns in ["kube-system", "kube-public", "kuberestic-system"] {
+        p.metadata.namespace = Some(ns.into());
+        assert!(cfg.check(&p).is_err());
+    }
+    p.metadata.namespace = Some("wordpress".into());
+    p.spec.strategy.quiesce.as_mut().unwrap().scale_down.name = "other/app".into();
+    assert!(cfg.check(&p).is_err());
+    p.spec.strategy.quiesce.as_mut().unwrap().scale_down.name = "app-1.web".into();
+    cfg.check(&p).unwrap();
+}
+
+#[test]
+fn rejects_unsafe_repository_paths_and_unapproved_secrets() {
+    let mut p = example("advanced/deployment");
+    let cfg = settings();
+    p.spec.repository.rclone.as_mut().unwrap().config.host_path = Some("/etc/passwd".into());
+    assert!(cfg.check(&p).is_err());
+    p.spec.repository.rclone.as_mut().unwrap().config = ConfigFile {
+        host_path: None,
+        secret_ref: Some(SecretKey {
+            name: "backup-rclone".into(),
+            key: "rclone.conf".into(),
+        }),
+    };
+    cfg.check(&p).unwrap();
+    p.spec.repository.password_secret_ref.name = "other".into();
+    assert!(cfg.check(&p).is_err());
+    p.spec.repository.password_secret_ref.name = "backup-credentials".into();
+    p.spec.repository.uri = "rclone:offsite:../private".into();
+    assert!(cfg.check(&p).is_err());
+}
+
+#[test]
+fn schedules_require_case_sensitive_iana_names() {
+    let cfg = settings();
+    let mut plan = example("advanced/deployment");
+    for name in ["Etc/UTC", "UTC", "Asia/Seoul", "America/New_York"] {
+        plan.spec.time_zone = name.into();
+        cfg.check(&plan).unwrap();
+    }
+    for name in ["asia/seoul", "Etc/Unknown", "Invalid/Zone", "+09:00", ""] {
+        plan.spec.time_zone = name.into();
+        assert!(cfg.check(&plan).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn downtime_accepts_one_second_through_twenty_four_hours() {
+    use std::time::Duration;
+
+    let mut strategy = example("advanced/deployment").spec.strategy;
+    let mut parse = |value: &str| {
+        strategy.quiesce.as_mut().unwrap().scale_down.max_downtime = value.into();
+        strategy.downtime()
+    };
+    for (value, seconds) in [
+        ("1s", 1),
+        ("5m", 300),
+        ("1h30m", 5400),
+        ("24h", 86400),
+        ("1d", 86400),
+    ] {
+        assert_eq!(
+            parse(value).unwrap(),
+            Some(Duration::from_secs(seconds)),
+            "{value}"
+        );
+    }
+    for value in ["", "5", "-1s", "999ms", "24h1s", "invalid"] {
+        assert!(parse(value).is_err(), "{value}");
+    }
+}

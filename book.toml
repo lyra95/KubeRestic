@@ -1,0 +1,9 @@
+[book]
+title = "KubeRestic"
+description = "Install and operate KubeRestic to back up Kubernetes workloads with Restic."
+language = "en"
+src = "reference"
+
+[build]
+build-dir = "target/book"
+create-missing = false

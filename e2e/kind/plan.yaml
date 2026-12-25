@@ -1,0 +1,25 @@
+apiVersion: kuberestic.io/v1alpha1
+kind: BackupPlan
+metadata:
+  name: archive
+spec:
+  schedule: "0 0 29 2 *"
+  timeZone: Etc/UTC
+  source:
+    persistentVolumeClaim:
+      claimName: data-writer-0
+  strategy:
+    quiesce:
+      scaleDown:
+        kind: StatefulSet
+        name: writer
+        maxDowntime: 2m
+    staging:
+      method: Copy
+  validation:
+    nonEmptyFiles: [proof]
+  repository:
+    uri: /srv/backups/sample/archive
+    passwordSecretRef:
+      name: backup-credentials
+      key: restic-password

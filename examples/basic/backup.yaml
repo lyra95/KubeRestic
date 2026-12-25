@@ -1,0 +1,17 @@
+apiVersion: kuberestic.io/v1alpha1
+kind: BackupPlan
+metadata:
+  name: archive
+spec:
+  suspend: true
+  schedule: "0 3 * * *"
+  timeZone: Etc/UTC
+  source:
+    hostPath:
+      path: /srv/apps/demo/data
+      nodeName: worker-1
+  repository:
+    uri: /srv/backups/demo/archive
+    passwordSecretRef:
+      name: backup-credentials
+      key: restic-password

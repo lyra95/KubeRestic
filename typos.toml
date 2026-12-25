@@ -1,0 +1,2 @@
+[files]
+extend-exclude = ["Cargo.lock", "deploy/backupplans.generated.yaml", "licenses/"]

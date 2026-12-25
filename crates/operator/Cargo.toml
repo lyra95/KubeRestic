@@ -1,0 +1,38 @@
+[package]
+name = "kuberestic"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+fixtures = ["dep:test-support"]
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+axum-server.workspace = true
+futures.workspace = true
+globset.workspace = true
+jiff.workspace = true
+k8s-openapi.workspace = true
+kube.workspace = true
+rcgen.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+test-support = { workspace = true, optional = true }
+time.workspace = true
+tokio.workspace = true
+walkdir.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+test-support.workspace = true

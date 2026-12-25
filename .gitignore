@@ -1,0 +1,6 @@
+/target/
+/AGENTS.override.md
+.env
+*.exe
+*.tar
+/deploy/tls/

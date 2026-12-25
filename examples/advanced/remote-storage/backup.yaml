@@ -1,0 +1,21 @@
+apiVersion: kuberestic.io/v1alpha1
+kind: BackupPlan
+metadata:
+  name: website
+spec:
+  suspend: true
+  schedule: "0 3 * * *"
+  timeZone: Etc/UTC
+  source:
+    persistentVolumeClaim:
+      claimName: website
+  repository:
+    uri: rclone:offsite:backups/nginx/website
+    passwordSecretRef:
+      name: backup-credentials
+      key: restic-password
+    rclone:
+      config:
+        secretRef:
+          name: backup-rclone
+          key: rclone.conf

@@ -1,0 +1,35 @@
+apiVersion: kuberestic.io/v1alpha1
+kind: BackupPlan
+metadata:
+  name: postgres
+spec:
+  suspend: true
+  schedule: "0 3 * * *"
+  timeZone: Etc/UTC
+  source:
+    persistentVolumeClaim:
+      claimName: data-postgres-0
+  strategy:
+    quiesce:
+      scaleDown:
+        kind: StatefulSet
+        name: postgres
+        maxDowntime: 5m
+    staging:
+      method: Copy
+      volume:
+        emptyDir:
+          sizeLimit: 10Gi
+  validation:
+    nonEmptyFiles:
+      - PG_VERSION
+  repository:
+    uri: rclone:offsite:backups/postgres
+    passwordSecretRef:
+      name: backup-credentials
+      key: restic-password
+    rclone:
+      config:
+        secretRef:
+          name: backup-rclone
+          key: rclone.conf

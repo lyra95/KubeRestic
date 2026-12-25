@@ -1,0 +1,451 @@
+pub mod jobs;
+pub mod recovery;
+
+use crate::{
+    Settings,
+    alert::{Alerts, Event},
+    api::{BackupPlan, Operation, Phase, PlanStatus, Run},
+    source::{Resolved, Workload, resolve},
+};
+use anyhow::{Context, Result, ensure};
+use futures::StreamExt;
+use jiff::Timestamp;
+use jobs::{ACTION, GENERATION, OWNER, cronjob};
+use k8s_openapi::api::{batch::v1::CronJob, core::v1::Pod};
+use kube::{
+    Api, Client, ResourceExt,
+    api::{DeleteParams, ListParams, Patch, PatchParams},
+    runtime::{Controller, controller::Action, watcher},
+};
+use recovery::{
+    Recovery, backup_phase, finished, init_done, matches_source, owns_stop, should_abort,
+};
+use serde_json::json;
+use std::{sync::Arc, time::Duration};
+
+const FINALIZER: &str = "kuberestic.io/restore-workload";
+const QUICK: Action = Action::requeue(Duration::from_secs(2));
+const IDLE: Action = Action::requeue(Duration::from_secs(15));
+
+pub struct ContextData {
+    settings: Arc<Settings>,
+    client: Client,
+    alerts: Alerts,
+}
+
+/// Run the controller and admission webhook.
+///
+/// # Errors
+/// Returns an error if client initialization or webhook serving fails.
+pub async fn start(settings: Settings, self_signed: bool) -> Result<()> {
+    let client = Client::try_default().await?;
+    let mut ctx = ContextData::new(client, settings);
+    ctx.alerts = Alerts::from_env();
+    let webhook = crate::webhook::serve(ctx.client.clone(), ctx.settings.clone(), self_signed);
+    let plans = Api::<BackupPlan>::all(ctx.client.clone());
+    let controller = Controller::new(plans, watcher::Config::default())
+        .shutdown_on_signal()
+        .run(
+            |p, c| async move { c.reconcile(&p).await.map_err(std::io::Error::other) },
+            |_, _, _| QUICK,
+            Arc::new(ctx),
+        )
+        .for_each(|event| async move {
+            if let Err(e) = event {
+                eprintln!("reconcile failed: {e:?}");
+            }
+        });
+    tokio::select! {
+        result = webhook => result,
+        () = controller => Ok(()),
+    }
+}
+
+fn copy_phase(run: &Run, pod: Option<&Pod>, cancel: bool, now: i64) -> Phase {
+    if should_abort(run, pod, cancel, now) {
+        Phase::Failed
+    } else if pod.is_some_and(|p| init_done(p, "copy")) {
+        Phase::Running
+    } else {
+        Phase::Copying
+    }
+}
+
+fn needs_restore_alert(run: &Run, outcome: &Result<Phase>, now: i64) -> bool {
+    !run.restore_alerted
+        && (outcome.is_err()
+            || (run.deadline.is_some_and(|d| now >= d) && !matches!(outcome, Ok(Phase::Running))))
+}
+
+impl ContextData {
+    #[must_use]
+    pub fn new(client: Client, settings: Settings) -> Self {
+        Self {
+            client,
+            settings: Arc::new(settings),
+            alerts: Alerts::default(),
+        }
+    }
+    fn plans(&self, ns: &str) -> Api<BackupPlan> {
+        Api::namespaced(self.client.clone(), ns)
+    }
+    fn pods(&self, ns: &str) -> Api<Pod> {
+        Api::namespaced(self.client.clone(), ns)
+    }
+    async fn finalizer(&self, p: &BackupPlan, add: bool) -> Result<()> {
+        let mut list = p.finalizers().to_vec();
+        list.retain(|v| v != FINALIZER);
+        if add {
+            list.push(FINALIZER.into());
+        }
+        let patch = json!({"metadata":{"resourceVersion":p.resource_version(),"finalizers":list}});
+        self.plans(&p.namespace().context("missing plan namespace")?)
+            .patch(&p.name_any(), &PatchParams::default(), &Patch::Merge(patch))
+            .await?;
+        Ok(())
+    }
+    async fn save(&self, p: &BackupPlan, s: &PlanStatus) -> Result<()> {
+        if p.status.as_ref() != Some(s) {
+            let patch = json!({"metadata":{"resourceVersion":p.resource_version()},"status":s});
+            self.plans(&p.namespace().context("missing plan namespace")?)
+                .patch_status(&p.name_any(), &PatchParams::default(), &Patch::Merge(patch))
+                .await?;
+        }
+        Ok(())
+    }
+    async fn sync(&self, p: &BackupPlan, source: Option<&Resolved>) -> Result<()> {
+        let api: Api<CronJob> = Api::namespaced(
+            self.client.clone(),
+            &p.namespace().context("missing namespace")?,
+        );
+        let mut existing = api
+            .list(
+                &ListParams::default()
+                    .labels(&format!("{OWNER}={}", p.uid().context("missing plan UID")?)),
+            )
+            .await?
+            .items;
+        if let Some(source) = source {
+            for (op, schedule) in p.spec.schedules() {
+                let (name, job) = cronjob(&self.settings, p, source, op, schedule)?;
+                api.patch(
+                    &name,
+                    &PatchParams::apply("kuberestic"),
+                    &Patch::Apply(&job),
+                )
+                .await?;
+                existing.retain(|j| j.name_any() != name);
+            }
+        }
+        for job in existing {
+            api.delete(&job.name_any(), &DeleteParams::background())
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn validate_and_sync(&self, p: &BackupPlan) -> Result<Resolved> {
+        let mount = resolve(&self.client, &self.settings, p).await?;
+        self.sync(p, Some(&mount)).await?;
+        Ok(mount)
+    }
+
+    /// Refresh the plan from Kubernetes and reconcile it once.
+    ///
+    /// # Errors
+    /// Returns an error if the plan lacks required metadata or an API operation fails.
+    pub async fn reconcile(&self, cached: &BackupPlan) -> Result<Action> {
+        let ns = cached.namespace().context("plan missing namespace")?;
+        let Some(plan) = self.plans(&ns).get_opt(&cached.name_any()).await? else {
+            return Ok(Action::await_change());
+        };
+        let p = &plan;
+        let deleting = p.metadata.deletion_timestamp.is_some();
+        if !p.finalizers().iter().any(|v| v == FINALIZER) {
+            if !deleting {
+                self.finalizer(p, true).await?;
+            }
+            return Ok(Action::await_change());
+        }
+        let mut s = p.status.clone().unwrap_or_default();
+        if let Some(run) = s.active.take() {
+            self.advance(p, &mut s, run).await?;
+            self.save(p, &s).await?;
+            return Ok(QUICK);
+        }
+        if deleting {
+            self.sync(p, None).await?;
+            self.finalizer(p, false).await?;
+            return Ok(Action::await_change());
+        }
+        let updated = s.observed_generation != p.metadata.generation.unwrap_or_default();
+        s.observed_generation = p.metadata.generation.unwrap_or_default();
+        let mount = match self.validate_and_sync(p).await {
+            Ok(v) => v,
+            Err(e) => {
+                s.phase = Phase::Invalid;
+                s.message = e.to_string();
+                self.save(p, &s).await?;
+                // A transient API outage must not remove schedules or Job history.
+                if e.is::<kube::Error>() {
+                    return Err(e);
+                }
+                self.sync(p, None).await?;
+                return Ok(IDLE);
+            }
+        };
+        if p.spec.suspend {
+            s.phase = Phase::Suspended;
+            s.message.clear();
+        } else {
+            if updated || matches!(s.phase, Phase::Invalid | Phase::Pending | Phase::Suspended) {
+                s.phase = Phase::Ready;
+                s.message.clear();
+            }
+            let selector = format!(
+                "{OWNER}={},{GENERATION}={}",
+                p.uid().context("missing plan UID")?,
+                s.observed_generation
+            );
+            let mut pods = self
+                .pods(&ns)
+                .list(&ListParams::default().labels(&selector))
+                .await?
+                .items;
+            pods.sort_by_key(|pod| pod.metadata.creation_timestamp.clone());
+            if let Some(pod) = pods
+                .iter()
+                .find(|pod| !finished(pod) && pod.uid() != s.last_pod_uid)
+            {
+                let operation: Operation = serde_json::from_value(json!(pod.labels().get(ACTION)))?;
+                ensure!(
+                    operation != Operation::Backup || matches_source(pod, p, &mount),
+                    "outdated worker source"
+                );
+                s.active = Some(Run {
+                    operation,
+                    pod: pod.name_any(),
+                    pod_uid: pod.uid().context("missing worker pod UID")?,
+                    workload: if operation == Operation::Backup {
+                        mount.target()?
+                    } else {
+                        None
+                    },
+                    staged: operation == Operation::Backup && p.spec.strategy.staging.is_some(),
+                    result: None,
+                    deadline: None,
+                    aborted: false,
+                    restore_alerted: false,
+                });
+                s.phase = Phase::Pending;
+                s.message.clear();
+            }
+        }
+        self.save(p, &s).await?;
+        Ok(if s.active.is_some() { QUICK } else { IDLE })
+    }
+
+    async fn drive_stop(
+        &self,
+        p: &BackupPlan,
+        run: &mut Run,
+        phase: Phase,
+        pod: Option<&Pod>,
+        cancel: bool,
+        now: i64,
+    ) -> Result<Phase> {
+        let ns = p.namespace().context("missing namespace")?;
+        let target = run.workload.as_ref().context("missing recovery target")?;
+        let Some(work) = Workload::load(&self.client, &ns, target.kind, &target.name).await? else {
+            return Ok(Phase::Failed);
+        };
+        if phase == Phase::Stopping
+            && !owns_stop(&work, run)
+            && !should_abort(run, pod, cancel, now)
+        {
+            let fresh = resolve(&self.client, &self.settings, p).await?;
+            ensure!(
+                fresh.target()? == run.workload
+                    && fresh.workload.as_ref().is_some_and(
+                        |w| w.metadata.resource_version == work.metadata.resource_version
+                    )
+                    && pod.is_some_and(|worker| matches_source(worker, p, &fresh)),
+                "target changed before scale down"
+            );
+        }
+        Recovery {
+            client: &self.client,
+            namespace: &ns,
+            work: &work,
+        }
+        .advance(run, phase, pod, cancel, now)
+        .await
+    }
+
+    async fn advance(&self, p: &BackupPlan, s: &mut PlanStatus, mut run: Run) -> Result<()> {
+        let now = Timestamp::now().as_second();
+        let pod = self
+            .pods(&p.namespace().context("missing namespace")?)
+            .get_opt(&run.pod)
+            .await?
+            .filter(|pod| pod.uid().as_ref() == Some(&run.pod_uid));
+        let cancel = p.metadata.deletion_timestamp.is_some()
+            || p.spec.suspend
+            || p.metadata.generation != Some(s.observed_generation);
+        let old = s.phase;
+        let next = match old {
+            Phase::Pending => {
+                if should_abort(&run, pod.as_ref(), cancel, now) {
+                    Phase::Failed
+                } else if run.operation != Operation::Backup {
+                    Phase::Running
+                } else if !pod.as_ref().is_some_and(|pod| init_done(pod, "validate")) {
+                    Phase::Pending
+                } else {
+                    match resolve(&self.client, &self.settings, p).await {
+                        Ok(fresh)
+                            if fresh.target()? == run.workload
+                                && pod
+                                    .as_ref()
+                                    .is_some_and(|worker| matches_source(worker, p, &fresh)) =>
+                        {
+                            if let Some(limit) = p.spec.strategy.downtime()? {
+                                run.deadline = Some(now + i64::try_from(limit.as_secs())?);
+                            }
+                            backup_phase(&run, run.deadline.is_some())
+                        }
+                        _ => Phase::Failed,
+                    }
+                }
+            }
+            Phase::Copying if run.workload.is_none() => copy_phase(&run, pod.as_ref(), cancel, now),
+            Phase::Running if run.workload.is_none() || run.staged => {
+                worker_phase(pod.as_ref(), run.operation)
+            }
+            Phase::Stopping | Phase::Copying | Phase::Restoring | Phase::Running => {
+                let outcome = self
+                    .drive_stop(p, &mut run, old, pod.as_ref(), cancel, now)
+                    .await;
+                if needs_restore_alert(&run, &outcome, now) {
+                    self.alerts.notify(p, Event::RestoreFailed).await;
+                    run.restore_alerted = true;
+                }
+                match outcome {
+                    Ok(phase) => phase,
+                    Err(e) => {
+                        s.message = e.to_string();
+                        run.aborted = true;
+                        old
+                    }
+                }
+            }
+            _ => anyhow::bail!("invalid active phase"),
+        };
+        s.phase = next;
+        if matches!(next, Phase::Succeeded | Phase::Failed | Phase::Warning) {
+            s.last_pod_uid = Some(run.pod_uid);
+            s.message = format!("{} pod {}: {next:?}", run.operation.name(), run.pod);
+            if next == Phase::Failed {
+                self.alerts.notify(p, Event::failure(run.operation)).await;
+            } else if next == Phase::Warning {
+                self.alerts.notify(p, Event::BackupWarning).await;
+            } else if run.operation == Operation::Backup {
+                s.last_backup_time = Some(Timestamp::now().to_string());
+                self.alerts.notify(p, Event::BackupSucceeded).await;
+            }
+        } else {
+            s.active = Some(run);
+        }
+        Ok(())
+    }
+}
+
+pub fn worker_phase(pod: Option<&Pod>, operation: Operation) -> Phase {
+    let Some(pod) = pod else {
+        return Phase::Failed;
+    };
+    if !finished(pod) {
+        return Phase::Running;
+    }
+    let Some(status) = &pod.status else {
+        return Phase::Failed;
+    };
+    if status.phase.as_deref() == Some("Succeeded") {
+        return Phase::Succeeded;
+    }
+    if operation == Operation::Backup
+        && status.container_statuses.iter().flatten().any(|c| {
+            c.state
+                .as_ref()
+                .and_then(|s| s.terminated.as_ref())
+                .is_some_and(|t| t.exit_code == 3)
+        })
+    {
+        return Phase::Warning;
+    }
+    Phase::Failed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures::run;
+
+    #[test]
+    fn cancellation_wins_over_copy_completion() {
+        let mut run = run();
+        run.workload = None;
+        run.deadline = None;
+        let pod: Pod = serde_json::from_value(json!({
+            "metadata": {},
+            "status": {
+                "initContainerStatuses": [{
+                    "name": "copy",
+                    "image": "worker",
+                    "imageID": "worker",
+                    "ready": false,
+                    "restartCount": 0,
+                    "state": { "terminated": { "exitCode": 0 } }
+                }]
+            }
+        }))
+        .unwrap();
+        assert_eq!(copy_phase(&run, Some(&pod), false, 0), Phase::Running);
+        assert_eq!(copy_phase(&run, Some(&pod), true, 0), Phase::Failed);
+    }
+
+    #[test]
+    fn report_a_restore_error_or_missed_deadline_once() {
+        let mut run = run();
+        let error = Err(anyhow::anyhow!("patch failed"));
+        assert!(needs_restore_alert(&run, &error, 299));
+        assert!(!needs_restore_alert(&run, &Ok(Phase::Restoring), 299));
+        assert!(needs_restore_alert(&run, &Ok(Phase::Restoring), 300));
+        assert!(!needs_restore_alert(&run, &Ok(Phase::Running), 300));
+        run.restore_alerted = true;
+        assert!(!needs_restore_alert(&run, &error, 301));
+    }
+
+    #[test]
+    fn exit_three_is_a_warning_only_for_backups() {
+        let pod: Pod = serde_json::from_value(json!({
+            "metadata": {"name": "worker"},
+            "spec": {"containers": [{"name": "worker", "image": "worker"}]},
+            "status": {
+                "phase": "Failed",
+                "containerStatuses": [{
+                    "name": "worker",
+                    "image": "worker",
+                    "imageID": "worker",
+                    "ready": false,
+                    "restartCount": 0,
+                    "state": {"terminated": {"exitCode": 3}}
+                }]
+            }
+        }))
+        .unwrap();
+        assert_eq!(worker_phase(Some(&pod), Operation::Backup), Phase::Warning);
+        assert_eq!(worker_phase(Some(&pod), Operation::Prune), Phase::Failed);
+        assert_eq!(worker_phase(None, Operation::Backup), Phase::Failed);
+    }
+}

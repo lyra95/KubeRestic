@@ -1,0 +1,185 @@
+use crate::{
+    api::{BackupPlan, Operation},
+    controller::jobs::{OWNER, cronjob},
+    fixtures::{example, settings},
+};
+use k8s_openapi::api::batch::v1::CronJob;
+use kube::ResourceExt;
+use serde_json::{Value, json};
+use std::{fs, process::Command};
+use tempfile::tempdir;
+
+const EXAMPLES: [&str; 6] = [
+    "basic",
+    "advanced/remote-storage",
+    "advanced/validation",
+    "advanced/maintenance",
+    "advanced/deployment",
+    "advanced/statefulset",
+];
+
+fn example_cronjobs() -> Vec<(Operation, Value)> {
+    let mut manifests = Vec::new();
+    for name in EXAMPLES {
+        let p = example(name);
+        let settings = settings();
+        settings.check(&p).unwrap();
+        assert!(p.spec.suspend);
+        let source = crate::source::Resolved {
+            uid: "hostpath".into(),
+            workload: None,
+        };
+        let jobs = p.spec.schedules();
+        assert_eq!(
+            jobs.len(),
+            if name == "advanced/maintenance" { 3 } else { 1 }
+        );
+        for (op, schedule) in jobs {
+            let (_, job) = cronjob(&settings, &p, &source, op, schedule).unwrap();
+            if op == Operation::Backup {
+                let init =
+                    &job["spec"]["jobTemplate"]["spec"]["template"]["spec"]["initContainers"];
+                assert_eq!(
+                    init[1]["name"] == "copy",
+                    p.spec.strategy.staging.is_some(),
+                    "{name}"
+                );
+            }
+            manifests.push((op, job));
+        }
+    }
+    manifests
+}
+
+#[test]
+#[ignore = "requires kubeconform on PATH"]
+fn cronjob_schemas() {
+    let dir = tempdir().unwrap();
+    let mut command = Command::new("kubeconform");
+    command.args(["-strict", "-kubernetes-version", "1.37.0"]);
+    for (index, (_, job)) in example_cronjobs().into_iter().enumerate() {
+        let path = dir.path().join(format!("cronjob-{index}.json"));
+        fs::write(&path, serde_json::to_vec(&job).unwrap()).unwrap();
+        command.arg(path);
+    }
+    let status = command.status().expect("kubeconform must be on PATH");
+    assert!(status.success());
+}
+
+#[test]
+fn examples_generate_valid_suspended_cronjobs() {
+    for (op, job) in example_cronjobs() {
+        let typed: CronJob = serde_json::from_value(job.clone()).unwrap();
+        assert!(typed.name_any().len() <= 52);
+        assert_eq!(job["spec"]["timeZone"], "Etc/UTC");
+        assert_eq!(job["spec"]["suspend"], true);
+        let pod = &job["spec"]["jobTemplate"]["spec"]["template"]["spec"];
+        assert_eq!(pod["restartPolicy"], "Never");
+        assert!(!pod.to_string().contains("telegram"));
+        if op == Operation::Backup && pod["initContainers"][1]["name"] == "copy" {
+            assert_eq!(
+                pod["initContainers"][1]["volumeMounts"][0]["readOnly"],
+                true
+            );
+            assert!(!pod["containers"][0].to_string().contains("/source"));
+        } else if op == Operation::Backup {
+            assert_eq!(pod["initContainers"].as_array().unwrap().len(), 1);
+            assert!(pod["containers"][0].to_string().contains("/source"));
+        } else {
+            assert_eq!(pod["initContainers"], json!([]));
+            assert!(!pod.to_string().contains("/srv/apps/"));
+        }
+    }
+}
+
+#[test]
+fn cronjobs_require_plan_identity() {
+    let cfg = settings();
+    let mut plan = example("advanced/deployment");
+    let mount = crate::source::Resolved {
+        uid: "hostpath".into(),
+        workload: None,
+    };
+    let build = |p: &BackupPlan| cronjob(&cfg, p, &mount, Operation::Backup, &p.spec.schedule);
+    let uid = plan.metadata.uid.take();
+    assert!(build(&plan).is_err());
+    plan.metadata.uid = uid;
+    let (name, job) = build(&plan).unwrap();
+    assert_eq!(name, "kuberestic-bb4d95fae4a311ec8fea0242ac120002-backup");
+    assert_eq!(job["metadata"]["labels"][OWNER], plan.uid().unwrap());
+    plan.metadata.namespace = None;
+    assert!(build(&plan).is_err());
+}
+
+#[test]
+fn live_local_backup_omits_rclone_telegram_and_staging() {
+    let p = example("basic");
+    let cfg = settings();
+    cfg.check(&p).unwrap();
+    assert_eq!(p.spec.schedules().len(), 1);
+    let mount = crate::source::Resolved {
+        uid: "hostpath".into(),
+        workload: None,
+    };
+    let (_, job) = cronjob(&cfg, &p, &mount, Operation::Backup, &p.spec.schedule).unwrap();
+    let pod = &job["spec"]["jobTemplate"]["spec"]["template"]["spec"];
+    assert_eq!(pod["initContainers"].as_array().unwrap().len(), 1);
+    assert!(pod.to_string().contains("/repository"));
+    for s in ["rclone", "telegram", "snapshots", "emptyDir"] {
+        assert!(!pod.to_string().contains(s));
+    }
+}
+
+#[test]
+fn staging_mounts_are_isolated_per_run() {
+    for v in [
+        json!({ "emptyDir": { "sizeLimit": "2Gi" } }),
+        json!({ "hostPath": { "path": "/mnt/temp", "type": "DirectoryOrCreate" } }),
+        json!({ "persistentVolumeClaim": { "claimName": "scratch" } }),
+        json!({
+            "ephemeral": {
+                "volumeClaimTemplate": {
+                    "spec": {
+                        "accessModes": ["ReadWriteOnce"],
+                        "resources": { "requests": { "storage": "10Gi" } }
+                    }
+                }
+            }
+        }),
+    ] {
+        let mut p = example("advanced/deployment");
+        p.spec.strategy.staging.as_mut().unwrap().volume =
+            Some(serde_json::from_value(v.clone()).unwrap());
+        let cfg = settings();
+        cfg.check(&p).unwrap();
+        let resolved = crate::source::Resolved {
+            uid: "hostpath".into(),
+            workload: None,
+        };
+        let (_, job) = cronjob(&cfg, &p, &resolved, Operation::Backup, &p.spec.schedule).unwrap();
+        let _: CronJob = serde_json::from_value(job.clone()).unwrap();
+        let pod = &job["spec"]["jobTemplate"]["spec"]["template"]["spec"];
+        let mut volume = pod["volumes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["name"] == "snapshots")
+            .unwrap()
+            .clone();
+        volume.as_object_mut().unwrap().remove("name");
+        assert_eq!(volume, v);
+        for container in [
+            &pod["initContainers"][0],
+            &pod["initContainers"][1],
+            &pod["containers"][0],
+        ] {
+            let mount = container["volumeMounts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|m| m["name"] == "snapshots")
+                .unwrap();
+            assert_eq!(mount["subPathExpr"], "$(PLAN_UID)/$(POD_UID)");
+        }
+    }
+}

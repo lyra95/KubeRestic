@@ -1,0 +1,13 @@
+# Keep text files consistent across Windows and Linux.
+* text=auto eol=lf
+
+# Show the enclosing function or heading in diff hunks.
+*.rs diff=rust
+*.md diff=markdown
+
+# Classify generated files, documentation, and third-party notices on GitHub.
+/deploy/*.generated.yaml linguist-generated
+/Cargo.lock linguist-generated
+/docs/** linguist-documentation
+/reference/** linguist-documentation
+/licenses/** linguist-vendored
