@@ -274,7 +274,7 @@ fn worker_template(
         "metadata": {"labels": labels},
         "spec": {
             "affinity":affinity,
-            "serviceAccountName": "kuberestic-worker",
+            "serviceAccountName": crate::access::WORKER,
             "restartPolicy": "Never",
             "securityContext": {"seccompProfile": {"type": "RuntimeDefault"}},
             "initContainers": init,

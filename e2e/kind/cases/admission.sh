@@ -25,5 +25,8 @@ expect_denial() {
 expect_denial '{"spec":{"check":{"schedule":"99 0 * * *"}}}' 'check dry run failed'
 expect_denial '{"spec":{"validation":{"nonEmptyFiles":["../data"]}}}' 'invalid validation pattern'
 expect_denial '{"spec":{"strategy":{"staging":{"volume":{"emptyDir":{"sizeLimit":"0"}}}}}}' 'sizeLimit must be positive'
+sample delete serviceaccount kuberestic-worker
+expect_denial '{}' 'missing ServiceAccount sample/kuberestic-worker'
+sample apply -f deploy/worker/rbac.yaml
 [[ -z $(sample get cronjobs -o name) ]]
 echo "Invalid plans rejected before creating any CronJob"

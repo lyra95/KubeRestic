@@ -1,3 +1,4 @@
+mod access;
 mod alert;
 mod api;
 mod controller;

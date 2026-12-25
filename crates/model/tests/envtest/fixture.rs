@@ -1,7 +1,7 @@
 use envtest::{Environment, Server};
 use k8s_openapi::api::{
     batch::v1::CronJob,
-    core::v1::{Namespace, Node},
+    core::v1::{Namespace, Node, ServiceAccount},
 };
 use kube::{
     Api, ResourceExt,
@@ -38,6 +38,12 @@ impl Fixture {
             .await
             .unwrap();
 
+        let mut account = ServiceAccount::default();
+        account.metadata.name = Some("kuberestic-worker".into());
+        Api::<ServiceAccount>::namespaced(client.clone(), "demo")
+            .create(&PostParams::default(), &account)
+            .await
+            .unwrap();
         let mut node = Node::default();
         node.metadata.name = Some("worker-1".into());
         Api::<Node>::all(client.clone())
