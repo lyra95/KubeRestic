@@ -19,9 +19,6 @@ spec:
       method: Copy
   repository:
     uri: rclone:offsite:backups/wordpress
-    passwordSecretRef:
-      name: backup-credentials
-      key: restic-password
     rclone:
       config:
         hostPath: /etc/kuberestic/rclone.conf

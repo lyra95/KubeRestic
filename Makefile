@@ -1,6 +1,6 @@
 .PHONY: check build crd crd-check fmt fmt-check lint lint-shell audit serve-model book serve
 .PHONY: test test-rust test-fast test-operator test-restic test-kubeconform test-mock test-model test-envtest
-.PHONY: test-kind test-kind-admission test-kind-backup-restore test-kind-tls
+.PHONY: test-kind test-kind-admission test-kind-backup-restore test-kind-credentials test-kind-tls
 
 BASH ?= bash
 
@@ -62,7 +62,7 @@ test-envtest:
 test-kind:
 	$(BASH) e2e/kind/run.sh
 
-test-kind-admission test-kind-backup-restore test-kind-tls:
+test-kind-admission test-kind-backup-restore test-kind-credentials test-kind-tls:
 	$(BASH) e2e/kind/run.sh $(@:test-kind-%=%)
 
 serve-model:

@@ -9,13 +9,13 @@ kubectl kustomize examples/basic
 kubectl kustomize examples/advanced/validation
 ```
 
-Schedules are active as soon as you apply a plan. Supply the namespace, [worker access and credentials](../reference/first-backup.md), source and initialized Restic repository before applying a plan. Adjust the node name, paths and schedules for your cluster. For local storage, the repository path must follow `<root>/<namespace>/<plan>`.
+Schedules are active as soon as you apply a plan. Plans use [shared credentials](../reference/repositories.md) unless they specify an override. Supply the namespace, [worker access and credentials](../reference/first-backup.md), source and initialized Restic repository before applying a plan. Adjust the node name, paths and schedules for your cluster. For local storage, the repository path must follow `<root>/<namespace>/<plan>`.
 
 ## Advanced
 
 ### [Remote storage](advanced/remote-storage/backup.yaml)
 
-Back up an Nginx website from the `website` filesystem PVC. The worker reads `rclone.conf` from the `backup-rclone` Secret in the plan namespace. The file must define the `offsite` remote. This example assumes static files and leaves Nginx running.
+Back up an Nginx website from the `website` filesystem PVC. The worker reads the `password` key from `website-credentials` and `rclone.conf` from the `backup-rclone` Secret in the plan namespace. The file must define the `offsite` remote. This example assumes static files and leaves Nginx running.
 
 ### [Validation](advanced/validation/backup.yaml)
 
@@ -43,4 +43,4 @@ Pause a single WordPress replica while copying its files to the worker's default
 
 ### [StatefulSet](advanced/statefulset/backup.yaml)
 
-Stop a single PostgreSQL replica and stage the filesystem PVC in an `emptyDir` limited to 10 GiB. Check that scaling down retains the claim, shutdown is clean, and the volume root contains the complete data directory including `PG_VERSION`. External tablespaces require a different plan. Verify staging capacity and test recovery before applying the plan.
+Use the shared password and the `offsite` remote in the shared rclone configuration. Stop a single PostgreSQL replica and stage the filesystem PVC in an `emptyDir` limited to 10 GiB. Check that scaling down retains the claim, shutdown is clean, and the volume root contains the complete data directory including `PG_VERSION`. External tablespaces require a different plan. Verify staging capacity and test recovery before applying the plan.

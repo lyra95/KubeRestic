@@ -1,3 +1,4 @@
+mod credentials;
 pub mod restic;
 pub mod validation;
 
@@ -120,8 +121,9 @@ impl Drop for Snapshot<'_> {
 /// Returns an error if configuration, authorization, or step execution fails.
 pub async fn run(step: &str) -> Result<i32> {
     let namespace = env::var("PLAN_NAMESPACE")?;
+    let client = Client::try_default().await?;
     let gate = Gate {
-        api: Api::namespaced(Client::try_default().await?, &namespace),
+        api: Api::namespaced(client.clone(), &namespace),
         name: env::var("PLAN_NAME")?,
         uid: env::var("PLAN_UID")?,
         pod: env::var("POD_UID")?,
@@ -136,6 +138,8 @@ pub async fn run(step: &str) -> Result<i32> {
             if plan.spec.strategy.staging.is_some() {
                 check_space(size).await?;
             }
+            credentials::prepare(client, &plan.spec.repository).await?;
+            restic::preflight().await?;
             Ok(0)
         }
         "copy" => {
@@ -167,6 +171,9 @@ pub async fn run(step: &str) -> Result<i32> {
                 .context("missing active run")?
                 .operation;
             ensure!(op.name() == step, "operation mismatch");
+            if op != Operation::Backup {
+                credentials::prepare(client, &plan.spec.repository).await?;
+            }
             let tag = format!("backup-plan={namespace}/{}", gate.name);
             let path = if plan.spec.strategy.staging.is_none() {
                 "/source"

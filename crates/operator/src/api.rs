@@ -135,8 +135,18 @@ impl Strategy {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Repository {
     pub uri: String,
-    pub password_secret_ref: SecretKey,
+    pub password_secret_ref: Option<SecretKey>,
     pub rclone: Option<Rclone>,
+}
+
+impl Repository {
+    pub fn is_remote(&self) -> bool {
+        self.uri.starts_with("rclone:")
+    }
+
+    pub fn needs_defaults(&self) -> bool {
+        self.password_secret_ref.is_none() || (self.is_remote() && self.rclone.is_none())
+    }
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, JsonSchema)]

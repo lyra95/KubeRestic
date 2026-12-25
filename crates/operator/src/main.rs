@@ -27,8 +27,6 @@ async fn main() -> Result<ExitCode> {
                     image: env::var("WORKER_IMAGE")?,
                     local_root: env::var("LOCAL_REPOSITORY_ROOT")?,
                     rclone_path: env::var("RCLONE_CONFIG_PATH").unwrap_or_default(),
-                    credential_secret: env::var("CREDENTIAL_SECRET")?,
-                    config_secret: env::var("RCLONE_CONFIG_SECRET").unwrap_or_default(),
                 },
                 self_signed,
             )

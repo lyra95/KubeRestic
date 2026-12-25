@@ -11,6 +11,3 @@ spec:
       nodeName: worker-1
   repository:
     uri: /srv/backups/demo/archive
-    passwordSecretRef:
-      name: backup-credentials
-      key: restic-password

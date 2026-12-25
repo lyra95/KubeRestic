@@ -43,10 +43,6 @@ spec:
               value: /srv/backups
             - name: RCLONE_CONFIG_PATH
               value: /etc/kuberestic/rclone.conf
-            - name: CREDENTIAL_SECRET
-              value: backup-credentials
-            - name: RCLONE_CONFIG_SECRET
-              value: backup-rclone
             - name: TELEGRAM_EVENTS
               value: BackupFailed,BackupWarning,RestoreFailed,PruneFailed,CheckFailed
           volumeMounts:

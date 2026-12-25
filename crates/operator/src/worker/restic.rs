@@ -76,3 +76,14 @@ pub(super) async fn run(args: Vec<String>) -> Result<i32> {
         .await?;
     Ok(result.code().unwrap_or(1))
 }
+
+pub(super) async fn preflight() -> Result<()> {
+    let status = Command::new("restic")
+        .args(["--no-lock", "cat", "config"])
+        .stdout(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .status()
+        .await?;
+    ensure!(status.success(), "cannot open Restic repository ({status})");
+    Ok(())
+}

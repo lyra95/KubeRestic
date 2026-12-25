@@ -11,8 +11,8 @@ spec:
   repository:
     uri: rclone:offsite:backups/nginx/website
     passwordSecretRef:
-      name: backup-credentials
-      key: restic-password
+      name: website-credentials
+      key: password
     rclone:
       config:
         secretRef:

@@ -53,18 +53,12 @@ spec:
       image: localhost/kuberestic:kind-e2e
       command: ["sleep", "infinity"]
       env:
-        - name: RESTIC_PASSWORD_FILE
-          value: /keys/restic-password
+        - name: RESTIC_PASSWORD
+          value: test1234
       volumeMounts:
-        - name: password
-          mountPath: /keys
-          readOnly: true
         - name: repositories
           mountPath: /repos
   volumes:
-    - name: password
-      secret:
-        secretName: backup-credentials
     - name: repositories
       hostPath:
         path: /srv/backups/sample

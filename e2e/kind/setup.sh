@@ -51,7 +51,13 @@ k wait --for=condition=Established crd/backupplans.kuberestic.io --timeout=60s
 k -n kuberestic-system rollout status deployment/kuberestic-controller --timeout=120s
 k create namespace sample
 sample apply -f deploy/worker/rbac.yaml
-sample create secret generic backup-credentials --from-literal=restic-password=test1234
+grant_defaults() {
+    k -n kuberestic-system create rolebinding kuberestic-worker-sample \
+        --role=kuberestic-credentials --serviceaccount=sample:kuberestic-worker
+}
+grant_defaults
+k -n kuberestic-system create secret generic kuberestic-credentials --from-literal=restic-password=test1234
 sample apply -f e2e/kind/fixtures.yaml
 sample wait --for=condition=Ready pod/verifier --timeout=120s
 sample rollout status statefulset/writer --timeout=120s
+sample exec verifier -- restic -r /repos/archive init

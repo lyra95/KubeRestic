@@ -23,6 +23,3 @@ spec:
           - assets
   repository:
     uri: /srv/backups/nginx/sites
-    passwordSecretRef:
-      name: backup-credentials
-      key: restic-password

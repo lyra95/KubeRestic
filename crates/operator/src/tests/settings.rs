@@ -19,7 +19,7 @@ fn plans_cannot_target_system_namespaces_or_qualified_names() {
 }
 
 #[test]
-fn rejects_unsafe_repository_paths_and_unapproved_secrets() {
+fn rejects_unsafe_repository_paths_and_invalid_secret_references() {
     let mut p = example("advanced/deployment");
     let cfg = settings();
     p.spec.repository.rclone.as_mut().unwrap().config.host_path = Some("/etc/passwd".into());
@@ -32,9 +32,14 @@ fn rejects_unsafe_repository_paths_and_unapproved_secrets() {
         }),
     };
     cfg.check(&p).unwrap();
-    p.spec.repository.password_secret_ref.name = "other".into();
+    p.spec.repository.password_secret_ref = Some(SecretKey {
+        name: "other".into(),
+        key: "password".into(),
+    });
+    cfg.check(&p).unwrap();
+    p.spec.repository.password_secret_ref.as_mut().unwrap().name = "other/secret".into();
     assert!(cfg.check(&p).is_err());
-    p.spec.repository.password_secret_ref.name = "backup-credentials".into();
+    p.spec.repository.password_secret_ref = None;
     p.spec.repository.uri = "rclone:offsite:../private".into();
     assert!(cfg.check(&p).is_err());
 }

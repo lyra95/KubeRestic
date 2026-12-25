@@ -54,4 +54,5 @@ To stop the demo, delete its plan first and wait for the controller to clean up 
 ```sh
 kubectl -n demo delete bplan archive --wait=true
 kubectl -n demo delete deployment archive
+kubectl -n kuberestic-system delete rolebinding kuberestic-worker-demo
 ```

@@ -111,6 +111,7 @@ Run each case individually from the repository root. Each invocation includes se
 
 - `make test-kind-admission` checks that the API server rejects a plan when scaling down would delete StatefulSet claims.
 - `make test-kind-backup-restore` runs a backup from the generated CronJob, checks that the writer restarts, restores the file with Restic, and verifies CronJob cleanup.
+- `make test-kind-credentials` verifies that failed password overrides leave the writer running and a valid override needs no shared access.
 - `make test-kind-tls` forces a CA change and checks admission and plan identity across rotation. It then verifies that external mode preserves the supplied Secret.
 
 ## Change the API

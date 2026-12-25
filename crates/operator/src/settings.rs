@@ -1,4 +1,4 @@
-use crate::api::BackupPlan;
+use crate::api::{BackupPlan, SecretKey};
 use anyhow::{Context, Result, bail, ensure};
 use kube::ResourceExt;
 
@@ -7,8 +7,6 @@ pub struct Settings {
     pub image: String,
     pub local_root: String,
     pub rclone_path: String,
-    pub credential_secret: String,
-    pub config_secret: String,
 }
 
 fn safe_path(s: &str) -> bool {
@@ -18,6 +16,32 @@ fn safe_path(s: &str) -> bool {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"-_ .".contains(&b))
     })
+}
+
+fn check_secret(secret: &SecretKey) -> Result<()> {
+    let valid_name = !secret.name.is_empty()
+        && secret.name.len() <= 253
+        && secret.name.split('.').all(|label| {
+            !label.is_empty()
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+        });
+    ensure!(valid_name, "invalid Secret name");
+    ensure!(
+        !secret.key.is_empty()
+            && secret.key.len() <= 253
+            && secret.key != "."
+            && !secret.key.starts_with("..")
+            && secret
+                .key
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c)),
+        "invalid Secret key"
+    );
+    Ok(())
 }
 
 impl Settings {
@@ -48,11 +72,9 @@ impl Settings {
             );
         }
         let repo = &spec.repository;
-        let pw = &repo.password_secret_ref;
-        ensure!(
-            pw.name == self.credential_secret && pw.key == "restic-password",
-            "unapproved password reference"
-        );
+        if let Some(password) = &repo.password_secret_ref {
+            check_secret(password)?;
+        }
         if let Some(remote) = repo.uri.strip_prefix("rclone:") {
             let (alias, path) = remote
                 .split_once(':')
@@ -65,15 +87,12 @@ impl Settings {
                     && safe_path(path),
                 "unsafe remote name or path"
             );
-            let cfg = &repo
-                .rclone
-                .as_ref()
-                .context("missing rclone config")?
-                .config;
-            match (&cfg.host_path, &cfg.secret_ref) {
-                (Some(h), None) if !h.is_empty() && *h == self.rclone_path => (),
-                (None, Some(s)) if s.name == self.config_secret && s.key == "rclone.conf" => (),
-                _ => bail!("specify exactly one approved rclone config"),
+            if let Some(remote) = &repo.rclone {
+                match (&remote.config.host_path, &remote.config.secret_ref) {
+                    (Some(h), None) if !h.is_empty() && *h == self.rclone_path => (),
+                    (None, Some(secret)) => check_secret(secret)?,
+                    _ => bail!("specify one rclone Secret or the approved host path"),
+                }
             }
         } else {
             ensure!(

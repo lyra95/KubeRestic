@@ -11,9 +11,6 @@ spec:
       nodeName: worker-1
   repository:
     uri: /srv/backups/demo/maintenance
-    passwordSecretRef:
-      name: backup-credentials
-      key: restic-password
   retention:
     daily: 7
     weekly: 4

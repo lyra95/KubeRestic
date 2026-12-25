@@ -7,8 +7,6 @@ pub fn settings() -> Settings {
         image: "localhost/kuberestic:0.1.0".into(),
         local_root: "/srv/backups".into(),
         rclone_path: "/etc/kuberestic/rclone.conf".into(),
-        credential_secret: "backup-credentials".into(),
-        config_secret: "backup-rclone".into(),
     }
 }
 

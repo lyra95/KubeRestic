@@ -60,6 +60,7 @@ spec:
               repository:
                 properties:
                   passwordSecretRef:
+                    nullable: true
                     properties:
                       key:
                         type: string
@@ -95,7 +96,6 @@ spec:
                   uri:
                     type: string
                 required:
-                - passwordSecretRef
                 - uri
                 type: object
               retention:

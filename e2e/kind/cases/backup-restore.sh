@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-sample exec verifier -- restic -r /repos/archive init
 sample exec writer-0 -- sh -ec 'echo volume-proof > /data/proof'
 
 sample create -f e2e/kind/plan.yaml

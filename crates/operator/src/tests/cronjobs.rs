@@ -125,7 +125,7 @@ fn live_local_backup_omits_rclone_telegram_and_staging() {
     let pod = &job["spec"]["jobTemplate"]["spec"]["template"]["spec"];
     assert_eq!(pod["initContainers"].as_array().unwrap().len(), 1);
     assert!(pod.to_string().contains("/repository"));
-    for s in ["rclone", "telegram", "snapshots", "emptyDir"] {
+    for s in ["rclone", "telegram", "snapshots"] {
         assert!(!pod.to_string().contains(s));
     }
 }
@@ -181,5 +181,54 @@ fn staging_mounts_are_isolated_per_run() {
                 .unwrap();
             assert_eq!(mount["subPathExpr"], "$(PLAN_UID)/$(POD_UID)");
         }
+    }
+}
+
+#[test]
+fn remote_credentials_are_selected_independently() {
+    let cfg = settings();
+    let resolved = crate::source::Resolved {
+        uid: "claim".into(),
+        workload: None,
+    };
+    let overrides = example("advanced/remote-storage").spec.repository;
+    for (password, config) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut plan = example("advanced/statefulset");
+        if password {
+            plan.spec
+                .repository
+                .password_secret_ref
+                .clone_from(&overrides.password_secret_ref);
+        }
+        if config {
+            plan.spec.repository.rclone.clone_from(&overrides.rclone);
+        }
+        cfg.check(&plan).unwrap();
+        let (_, job) = cronjob(
+            &cfg,
+            &plan,
+            &resolved,
+            Operation::Backup,
+            &plan.spec.schedule,
+        )
+        .unwrap();
+        let pod = &job["spec"]["jobTemplate"]["spec"]["template"]["spec"];
+        let volumes = pod["volumes"].as_array().unwrap();
+        let volume = |name: &str| volumes.iter().find(|v| v["name"] == name);
+        assert!(volume("repository").is_none());
+        assert_eq!(
+            volume("credentials").unwrap()["emptyDir"]["medium"],
+            "Memory"
+        );
+        assert_eq!(volume("password").is_some(), password);
+        assert_eq!(volume("rclone").is_some(), config);
+        let validate = &pod["initContainers"][0];
+        assert_eq!(
+            validate["env"].to_string().contains("OPERATOR_NAMESPACE"),
+            !password || !config
+        );
+        assert!(validate["env"].to_string().contains("rclone:offsite:"));
+        assert!(!pod["initContainers"][1].to_string().contains("credentials"));
+        assert_eq!(pod["containers"][0]["volumeMounts"][0]["readOnly"], true);
     }
 }

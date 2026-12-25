@@ -24,11 +24,3 @@ spec:
       - PG_VERSION
   repository:
     uri: rclone:offsite:backups/postgres
-    passwordSecretRef:
-      name: backup-credentials
-      key: restic-password
-    rclone:
-      config:
-        secretRef:
-          name: backup-rclone
-          key: rclone.conf

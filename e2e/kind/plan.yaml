@@ -20,6 +20,3 @@ spec:
     nonEmptyFiles: [proof]
   repository:
     uri: /srv/backups/sample/archive
-    passwordSecretRef:
-      name: backup-credentials
-      key: restic-password
