@@ -24,7 +24,7 @@ fn example_cronjobs() -> Vec<(Operation, Value)> {
         let p = example(name);
         let settings = settings();
         settings.check(&p).unwrap();
-        assert!(p.spec.suspend);
+        assert!(!p.spec.suspend);
         let source = crate::source::Resolved {
             uid: "hostpath".into(),
             workload: None,
@@ -67,12 +67,12 @@ fn cronjob_schemas() {
 }
 
 #[test]
-fn examples_generate_valid_suspended_cronjobs() {
+fn examples_generate_valid_active_cronjobs() {
     for (op, job) in example_cronjobs() {
         let typed: CronJob = serde_json::from_value(job.clone()).unwrap();
         assert!(typed.name_any().len() <= 52);
         assert_eq!(job["spec"]["timeZone"], "Etc/UTC");
-        assert_eq!(job["spec"]["suspend"], true);
+        assert_eq!(job["spec"]["suspend"], false);
         let pod = &job["spec"]["jobTemplate"]["spec"]["template"]["spec"];
         assert_eq!(pod["restartPolicy"], "Never");
         assert!(!pod.to_string().contains("telegram"));

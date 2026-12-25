@@ -16,7 +16,7 @@ The controller includes an [admission webhook](reference/admission.md). The defa
 
 ## A minimal plan
 
-This suspended plan assumes an existing directory on `worker-1`, an initialized repository, and [worker access](reference/first-backup.md) in `demo`.
+This plan schedules daily backups at 03:00 UTC. It assumes an existing directory on `worker-1`, an initialized repository, and [worker access](reference/first-backup.md) in `demo`.
 
 ```yaml
 apiVersion: kuberestic.io/v1alpha1
@@ -25,7 +25,6 @@ metadata:
   name: archive
   namespace: demo
 spec:
-  suspend: true
   schedule: "0 3 * * *"
   timeZone: Etc/UTC
   source:

@@ -73,7 +73,7 @@ kubectl -n demo logs deployment/archive
 
 The reader should print `first backup`. Resolve any mount or scheduling error before proceeding.
 
-## 3. Add a suspended plan
+## 3. Schedule daily backups
 
 Save this as `backup.yaml`. Replace `worker-1` with the Kubernetes node name for the same machine. The repository path ends in the namespace and plan name.
 
@@ -84,7 +84,6 @@ metadata:
   name: archive
   namespace: demo
 spec:
-  suspend: true
   schedule: "0 3 * * *"
   timeZone: Etc/UTC
   source:
@@ -103,19 +102,17 @@ spec:
 
 ```sh
 kubectl apply -f backup.yaml
-kubectl -n demo wait --for=jsonpath='{.status.phase}'=Suspended bplan/archive --timeout=90s
+kubectl -n demo wait --for=jsonpath='{.status.phase}'=Ready bplan/archive --timeout=90s
 kubectl -n demo get cronjobs
 ```
 
-Expect one suspended CronJob. If you see `Invalid`, read `kubectl -n demo get bplan archive -o yaml` and check `status.message`.
+Expect one active CronJob scheduled for 03:00 UTC. If you see `Invalid`, read `kubectl -n demo get bplan archive -o yaml` and check `status.message`.
 
 ## 4. Run one backup
 
-Set `suspend: false` in `backup.yaml`. This enables scheduled and manual runs. Avoid starting a manual Job close to the scheduled time.
+The schedule is already active. Avoid starting a manual Job close to the scheduled time.
 
 ```sh
-kubectl apply -f backup.yaml
-kubectl -n demo wait --for=jsonpath='{.status.phase}'=Ready bplan/archive --timeout=90s
 plan_uid=$(kubectl -n demo get bplan archive -o jsonpath='{.metadata.uid}')
 job="archive-manual-$(date +%s)"
 cronjob=$(kubectl -n demo get cronjobs -l "kuberestic.io/plan-uid=$plan_uid,kuberestic.io/operation=backup" -o name)

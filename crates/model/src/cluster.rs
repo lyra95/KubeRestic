@@ -24,8 +24,7 @@ pub struct Cluster {
 
 impl Cluster {
     pub fn new() -> Self {
-        let mut p = example("advanced/deployment");
-        p.spec.suspend = false;
+        let p = example("advanced/deployment");
         let app = wordpress_deployment().unwrap();
         Self {
             plan: json!(p),

@@ -36,7 +36,8 @@ impl Fixture {
             .unwrap();
 
         let plans = Api::namespaced(client.clone(), "demo");
-        let plan = BackupPlan::new(NAME, example("advanced/maintenance").spec);
+        let mut plan = BackupPlan::new(NAME, example("advanced/maintenance").spec);
+        plan.spec.suspend = true;
         let created = plans.create(&PostParams::default(), &plan).await.unwrap();
         Self {
             _server: server,

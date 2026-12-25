@@ -3,7 +3,6 @@ kind: BackupPlan
 metadata:
   name: maintenance
 spec:
-  suspend: true
   schedule: "0 3 * * *"
   timeZone: Etc/UTC
   source:

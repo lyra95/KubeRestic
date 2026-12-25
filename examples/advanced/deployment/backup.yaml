@@ -3,7 +3,6 @@ kind: BackupPlan
 metadata:
   name: wordpress
 spec:
-  suspend: true
   schedule: "0 4 * * *"
   timeZone: Etc/UTC
   source:

@@ -19,7 +19,7 @@ All paths below are relative to `spec`.
 
 | Field                                                      | Meaning                                                                                                                                              |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `suspend`                                                  | Defaults to `false`. The examples explicitly set `true`.                                                                                             |
+| `suspend`                                                  | Defaults to `false`. Set to `true` to pause backups and maintenance.                                                                                 |
 | `strategy.quiesce.scaleDown`                               | Requires kind (Deployment or StatefulSet), name, and maxDowntime (1s through 24h).                                                                   |
 | `strategy.staging`                                         | Requires method Copy. Optional volume selects emptyDir (default), hostPath, persistentVolumeClaim or ephemeral.                                      |
 | `repository.rclone.config.hostPath`                        | Existing approved configuration file.                                                                                                                |
