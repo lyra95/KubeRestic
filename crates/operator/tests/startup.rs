@@ -1,0 +1,28 @@
+use std::process::Command;
+
+#[test]
+fn invalid_configuration_exits_before_contacting_kubernetes() {
+    for (name, value) in [
+        ("POD_NAMESPACE", "invalid.namespace"),
+        ("WORKER_IMAGE", "bad image"),
+        ("LOCAL_REPOSITORY_ROOT", "/"),
+        ("RCLONE_CONFIG_PATH", "relative"),
+        ("TELEGRAM_EVENTS", "UnknownEvent"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_kuberestic"))
+            .arg("controller")
+            .env_remove("KUBERNETES_SERVICE_HOST")
+            .env("KUBECONFIG", "missing-config")
+            .env("POD_NAMESPACE", "kuberestic-system")
+            .env("WORKER_IMAGE", "localhost/kuberestic:example")
+            .env("LOCAL_REPOSITORY_ROOT", "/srv/backups")
+            .env_remove("RCLONE_CONFIG_PATH")
+            .env_remove("TELEGRAM_EVENTS")
+            .env(name, value)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{name}: {stderr}");
+        assert!(stderr.contains(name), "{name}: {stderr}");
+    }
+}
