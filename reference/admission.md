@@ -26,7 +26,7 @@ kubectl -n kuberestic-system create secret generic kuberestic-tls \
   --dry-run=client -o yaml | kubectl apply --server-side -f -
 ```
 
-Repeat the Secret update before expiry. Keep all three files consistent in one update. The controller checks the certificate chain, DNS name and key before reloading. A failed refresh leaves the previous configuration in memory and logs an error. The controller refuses to take ownership of an external Secret. Switching modes requires replacing the Secret and restarting the controller during a maintenance window.
+Repeat the Secret update before expiry. Keep all three files consistent in one update. The controller checks the certificate chain, DNS name and key before reloading. At startup, the controller must load a valid certificate and publish trust before processing plans. Startup failures exit the process so Kubernetes can retry. A failed refresh leaves the previous configuration in memory and logs an error. The controller refuses to take ownership of an external Secret. Switching modes requires replacing the Secret and restarting the controller during a maintenance window.
 
 ## What happens during rotation
 

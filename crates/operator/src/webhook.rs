@@ -50,9 +50,12 @@ async fn validate(
     Json(response.into_review())
 }
 
-pub async fn serve(client: Client, settings: Arc<Settings>, self_signed: bool) -> Result<()> {
-    let manager = crate::tls::Manager::new(client.clone(), &settings.namespace, self_signed);
-    let mut active = manager.initialize().await;
+pub async fn serve(
+    client: Client,
+    settings: Arc<Settings>,
+    manager: crate::tls::Manager,
+    mut active: crate::tls::Active,
+) -> Result<()> {
     let app = router(client, settings);
     let addr = SocketAddr::from(([0, 0, 0, 0], 8443));
     let server =

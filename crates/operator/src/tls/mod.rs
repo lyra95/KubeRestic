@@ -104,7 +104,7 @@ impl Manager {
         Ok(false)
     }
 
-    async fn bootstrap(&self) -> Result<Active> {
+    pub async fn initialize(&self) -> Result<Active> {
         let (cert, version) = self.certificate().await?;
         self.publish(&cert.ca).await?;
         Ok(Active {
@@ -112,16 +112,6 @@ impl Manager {
             ca: cert.ca,
             version,
         })
-    }
-
-    pub async fn initialize(&self) -> Active {
-        loop {
-            match self.bootstrap().await {
-                Ok(active) => return active,
-                Err(err) => eprintln!("webhook TLS initialization failed: {err}"),
-            }
-            sleep(Duration::from_secs(5)).await;
-        }
     }
 
     async fn sync(&self, active: &mut Active) -> Result<()> {
