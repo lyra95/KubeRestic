@@ -40,6 +40,20 @@ pub fn schedules(
         .collect()
 }
 
+// Keep the typed API error for retry decisions, but omit its debug representation from status.
+pub fn validation_message(error: &anyhow::Error) -> String {
+    if let Some(kube::Error::Api(status)) = error.downcast_ref::<kube::Error>() {
+        let mut message = String::new();
+        for cause in error.chain().take_while(|cause| !cause.is::<kube::Error>()) {
+            message.push_str(&cause.to_string());
+            message.push_str(": ");
+        }
+        message.push_str(&status.message);
+        return message;
+    }
+    format!("{error:#}")
+}
+
 // Ask the same API server that will receive the actual apply, including its admission policies.
 pub async fn preflight(api: &Api<CronJob>, jobs: &[(String, Value)]) -> Result<()> {
     futures::future::try_join_all(jobs.iter().map(|(name, job)| async move {

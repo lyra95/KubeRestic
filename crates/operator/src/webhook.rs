@@ -45,7 +45,7 @@ async fn validate(
     plan.metadata.namespace = request.namespace;
     let response = match state.check(plan, request.uid).await {
         Ok(()) => response,
-        Err(e) => response.deny(format!("{e:#}")),
+        Err(e) => response.deny(jobs::validation_message(&e)),
     };
     Json(response.into_review())
 }

@@ -74,5 +74,11 @@ async fn invalid_maintenance_cron_leaves_no_partial_schedules() {
     let status = fixture.initialize().await.status.unwrap();
     assert_eq!(json!(status.phase), "Invalid");
     assert!(status.message.contains("prune"), "{}", status.message);
+    assert!(
+        status.message.contains("spec.schedule"),
+        "{}",
+        status.message
+    );
+    assert!(!status.message.contains("Status {"), "{}", status.message);
     assert!(fixture.schedules().await.is_empty());
 }

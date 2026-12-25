@@ -218,7 +218,7 @@ impl ContextData {
             Ok(v) => v,
             Err(e) => {
                 s.phase = Phase::Invalid;
-                s.message = format!("{e:#}");
+                s.message = jobs::validation_message(&e);
                 self.save(p, &s).await?;
                 // Invalid CronJobs need a spec change. Preserve previous schedules and their history.
                 if matches!(e.downcast_ref::<kube::Error>(), Some(kube::Error::Api(response)) if response.code == 422)
