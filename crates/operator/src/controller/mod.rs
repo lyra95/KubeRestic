@@ -1,5 +1,6 @@
 pub mod jobs;
 pub mod recovery;
+mod scheduling;
 mod startup;
 
 use crate::{
@@ -277,7 +278,7 @@ impl ContextData {
                     restore_alerted: false,
                 });
                 s.phase = Phase::Pending;
-                s.message.clear();
+                s.message = scheduling::blocker(pod).unwrap_or_default();
             }
         }
         self.save(p, &s).await?;
@@ -332,6 +333,12 @@ impl ContextData {
             || p.spec.suspend
             || p.metadata.generation != Some(s.observed_generation);
         let old = s.phase;
+        if matches!(old, Phase::Pending | Phase::Running) {
+            s.message = pod
+                .as_ref()
+                .and_then(scheduling::blocker)
+                .unwrap_or_default();
+        }
         let next = match old {
             Phase::Pending => {
                 if should_abort(&run, pod.as_ref(), cancel, now) {

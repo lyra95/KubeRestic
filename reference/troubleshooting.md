@@ -20,6 +20,12 @@ kubectl -n demo logs "$pod" -c backup
 
 Only staged backups have a `copy` init container. Maintenance Pods use `prune` or `check` alone.
 
+## Resolve a volume node affinity conflict
+
+The worker uses one Pod for validation, copying and backup. Source, staging and repository volumes must all be accessible on the same node, even when different containers use them. Check the scheduling message in `status.message` and the Pod events. Use `kubectl -n demo get pvc -o wide` to find the bound volumes and inspect each PV with `kubectl describe pv <volume-name>`. Compare node affinity with any explicit hostPath node.
+
+Two local volumes pinned to different nodes have no common placement. Stopping the application will not move the data. If only staging conflicts, use the default `emptyDir`. Otherwise use a network-backed repository PVC or an rclone remote reachable from the source node. Migrate existing snapshots separately before switching storage. For new claims a compatible StorageClass with `WaitForFirstConsumer` can defer placement until scheduling.
+
 ## Find the failing step
 
 | Symptom           | What to inspect                                                                                                                                                                                                                |
