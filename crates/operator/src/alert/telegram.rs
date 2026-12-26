@@ -4,6 +4,18 @@ use std::{env, fs, io::ErrorKind, path::Path, time::Duration};
 
 const ROOT: &str = "/etc/kuberestic/telegram";
 
+const RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(2)];
+const MAX_RETRY_AFTER: Duration = Duration::from_secs(60);
+
+fn retry_delay(backoff: Duration, retry_after: Option<u64>) -> Result<Duration> {
+    let requested = Duration::from_secs(retry_after.unwrap_or_default());
+    ensure!(
+        requested <= MAX_RETRY_AFTER,
+        "Telegram rate limit exceeds retry budget"
+    );
+    Ok(backoff.max(requested))
+}
+
 pub(super) struct Telegram {
     pub(super) events: Vec<Event>,
     http: reqwest::Client,
@@ -75,41 +87,55 @@ impl Telegram {
 
     async fn deliver(&self, url: &str, chat: &str, message: &str) -> Result<()> {
         let body = serde_json::json!({"chat_id":chat,"text":message});
-        for attempt in 0..=2 {
-            let mut delay = 1_u64 << attempt;
-            match self.http.post(url).json(&body).send().await {
+        let mut retries = RETRY_DELAYS.into_iter();
+        loop {
+            let delay = match self.http.post(url).json(&body).send().await {
                 Ok(response) if response.status().is_success() => return Ok(()),
                 Ok(response) => {
                     let status = response.status();
                     let limited = status == reqwest::StatusCode::TOO_MANY_REQUESTS;
                     ensure!(
-                        attempt < 2 && (limited || status.is_server_error()),
+                        limited || status.is_server_error(),
                         "Telegram returned {status}"
                     );
-                    if limited
-                        && let Ok(data) = response.json::<serde_json::Value>().await
-                        && let Some(seconds) = data["parameters"]["retry_after"].as_u64()
-                    {
-                        ensure!(seconds <= 60, "Telegram rate limit exceeds retry budget");
-                        delay = delay.max(seconds);
+                    let backoff = retries
+                        .next()
+                        .with_context(|| format!("Telegram returned {status}"))?;
+                    if limited {
+                        let data = response
+                            .json::<serde_json::Value>()
+                            .await
+                            .unwrap_or_default();
+                        retry_delay(backoff, data["parameters"]["retry_after"].as_u64())?
+                    } else {
+                        backoff
                     }
                 }
                 Err(error) => {
-                    // A timeout after submitting the body may mean Telegram already delivered it.
-                    if attempt == 2 || !error.is_connect() {
+                    // Retrying after submission could deliver the same message twice.
+                    if !error.is_connect() {
                         return Err(error.without_url().into());
                     }
+                    retries.next().ok_or_else(|| error.without_url())?
                 }
-            }
-            tokio::time::sleep(Duration::from_secs(delay)).await;
+            };
+            tokio::time::sleep(delay).await;
         }
-        anyhow::bail!("Telegram retry budget exhausted")
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rate_limit_respects_backoff_and_caps_wait_time() {
+        let backoff = Duration::from_secs(2);
+        assert_eq!(retry_delay(backoff, None).unwrap(), backoff);
+        assert_eq!(retry_delay(backoff, Some(1)).unwrap(), backoff);
+        assert_eq!(retry_delay(backoff, Some(60)).unwrap(), MAX_RETRY_AFTER);
+        assert!(retry_delay(backoff, Some(61)).is_err());
+    }
 
     #[tokio::test]
     async fn retries_transient_responses_only() {
@@ -123,13 +149,16 @@ mod tests {
             (StatusCode::BAD_GATEWAY, 2),
             (StatusCode::TOO_MANY_REQUESTS, 2),
             (StatusCode::FORBIDDEN, 1),
+            (StatusCode::SERVICE_UNAVAILABLE, 3),
         ] {
             let count = Arc::new(AtomicUsize::new(0));
             let calls = count.clone();
             let app = Router::new().route(
                 "/",
                 post(move || {
-                    let code = if calls.fetch_add(1, Ordering::Relaxed) == 0 {
+                    let code = if calls.fetch_add(1, Ordering::Relaxed) == 0
+                        || first == StatusCode::SERVICE_UNAVAILABLE
+                    {
                         first
                     } else {
                         StatusCode::OK
