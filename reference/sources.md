@@ -47,7 +47,7 @@ strategy:
 
 Use `Deployment` or `StatefulSet` in the plan namespace. The workload must have one replica, a nonempty `matchLabels` selector without expressions, and a container mounting the selected volume. For a StatefulSet claim template, use the PVC corresponding to the first ordinal. A StatefulSet with `whenScaled: Delete` is rejected because scaling could delete its claims.
 
-The controller waits for matching Pods to disappear before granting the copy or direct backup. It restores only the workload it stopped. Coordinate other writers, autoscalers and GitOps replica updates independently. Check that the application shuts down cleanly. The downtime limit triggers recovery. API outages, termination delays and slow startup can extend actual downtime.
+The controller waits for matching Pods to disappear before granting the copy or direct backup. If the run aborts during shutdown, recovery also waits for those Pods to disappear before scaling up, even after the downtime deadline. It restores only the workload it stopped. Coordinate other writers, autoscalers and GitOps replica updates independently. Check that the application shuts down cleanly. The downtime limit triggers recovery. API outages, termination delays and slow startup can extend actual downtime.
 
 ## Choose temporary storage
 

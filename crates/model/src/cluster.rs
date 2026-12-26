@@ -133,6 +133,18 @@ impl Cluster {
         }
     }
 
+    pub fn add_app_pod(&mut self) {
+        self.app_pods.push(json!({
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {
+                "name": "app",
+                "namespace": "wordpress",
+                "labels": { "app": "wordpress" }
+            }
+        }));
+    }
+
     pub async fn validated_worker(&mut self) {
         self.reconcile().await;
         self.reconcile().await;

@@ -1,6 +1,6 @@
 use super::{
     ContextData,
-    recovery::{owns_stop, scale_patch},
+    recovery::{Recovery, owns_stop},
 };
 use crate::{
     api::{BackupPlan, Phase},
@@ -76,15 +76,20 @@ impl ContextData {
         let Some(work) = Workload::load(&self.client, &ns, target.kind, &target.name).await? else {
             return Ok(());
         };
-        if !owns_stop(&work, run) {
+        if !owns_stop(&work, run) || work.identity()? != *target {
             return Ok(());
         }
-        let patch = scale_patch(&work, run, false)?;
         // Revoke the worker grant with optimistic concurrency before restoring replicas.
         run.aborted = true;
         status.phase = Phase::Restoring;
         status.message = "controller startup failed during downtime".into();
         self.save(plan, &status).await?;
-        work.patch(&self.client, &ns, patch).await
+        Recovery {
+            client: &self.client,
+            namespace: &ns,
+            work: &work,
+        }
+        .restore(status.active.as_ref().context("missing active run")?)
+        .await
     }
 }

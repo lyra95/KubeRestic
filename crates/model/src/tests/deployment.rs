@@ -30,7 +30,7 @@ async fn scale_down_requires_a_successful_hook_within_its_deadline() {
     }
 }
 
-async fn copying() -> Cluster {
+async fn stopping() -> Cluster {
     let mut state = Cluster::new();
     state.reconcile().await;
     state.reconcile().await;
@@ -44,21 +44,42 @@ async fn copying() -> Cluster {
     assert_eq!(state.app["spec"]["replicas"], 1);
     state.reconcile().await;
     assert_eq!(state.app["spec"]["replicas"], 0);
-    state.app_pods.push(json!({
-        "apiVersion": "v1",
-        "kind": "Pod",
-        "metadata": {
-            "name": "app",
-            "namespace": "wordpress",
-            "labels": { "app": "wordpress" }
-        }
-    }));
+    state.add_app_pod();
     state.reconcile().await;
     assert_eq!(state.phase(), "Stopping");
+    state
+}
+
+async fn copying() -> Cluster {
+    let mut state = stopping().await;
     state.app_pods.clear();
     state.reconcile().await;
     assert_eq!(state.phase(), "Copying");
     state
+}
+
+#[tokio::test]
+async fn worker_loss_waits_for_the_terminating_app_pod_before_scale_up() {
+    let mut state = stopping().await;
+    state.app_pods[0]["metadata"]["deletionTimestamp"] = json!("2026-11-11T00:00:00Z");
+    state.app_pods[0]["metadata"]["finalizers"] = json!(["example.com/drain"]);
+    state.worker = serde_json::Value::Null;
+    for _ in 0..2 {
+        state.reconcile().await;
+        assert_eq!(state.app["spec"]["replicas"], 0);
+        assert_eq!(
+            state.app["metadata"]["annotations"][kuberestic::MARKER],
+            "test-pod"
+        );
+        assert_eq!(state.plan["status"]["active"]["aborted"], true);
+    }
+    state.app_pods.clear();
+    state.reconcile().await;
+    assert_eq!(state.app["spec"]["replicas"], 1);
+    assert!(state.app["metadata"]["annotations"][kuberestic::MARKER].is_null());
+    state.app["status"]["observedGeneration"] = state.app["metadata"]["generation"].clone();
+    state.reconcile().await;
+    assert_eq!(state.phase(), "Failed");
 }
 
 #[tokio::test]
@@ -153,8 +174,12 @@ async fn startup_failure_restores_only_the_owned_stop_and_revokes_copy() {
     use k8s_openapi::api::apps::v1::Deployment;
     use kube::Api;
     use kuberestic::{BackupPlan, ContextData, MARKER, fixtures::settings};
-    for owned in [true, false] {
-        let mut state = copying().await;
+    for (owned, draining) in [(true, false), (false, false), (true, true)] {
+        let mut state = if draining {
+            stopping().await
+        } else {
+            copying().await
+        };
         if !owned {
             state.app["metadata"]["annotations"][MARKER] = json!("someone-else");
         }
@@ -169,7 +194,7 @@ async fn startup_failure_restores_only_the_owned_stop_and_revokes_copy() {
             .get("wordpress")
             .await
             .unwrap();
-        assert_eq!(app.spec.replicas, Some(i32::from(owned)));
+        assert_eq!(app.spec.replicas, Some(i32::from(owned && !draining)));
         assert_eq!(plan.status.unwrap().active.unwrap().aborted, owned);
     }
 }

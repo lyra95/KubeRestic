@@ -116,7 +116,7 @@ Run `make test-model` to search the [Stateright model](../crates/model/src/recov
 
 Run `make serve-model` to start the [model explorer](../crates/model/src/main.rs) with `cargo run --locked -p kuberestic-model`. Open <http://127.0.0.1:3001> to step through events. Stop the explorer with Ctrl+C.
 
-The model starts after validation for one staged Deployment backup. Each reconciliation uses the production controller and a fresh `kube-fake-client` seeded from the current state. Events can replace the worker, expire the deadline, delete the plan, finish the copy, or report workload readiness. One crash can occur between a successful scale patch and the plan status write.
+The model starts after validation for one staged Deployment backup. Each reconciliation uses the production controller and a fresh `kube-fake-client` seeded from the current state. Events can replace the worker, expire the deadline, delete the plan, finish the copy, or report workload readiness. After scale-down, one matching Pod remains until a single `WorkloadPodGone` event removes it. The model assumes eventual Pod removal and checks that the controller never requests a replacement while that Pod remains. One crash can occur between a successful scale patch and the plan status write.
 
 ```mermaid
 sequenceDiagram

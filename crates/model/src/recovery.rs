@@ -26,6 +26,7 @@ pub enum Event {
     ReplaceWorker,
     DeletePlan,
     ExpireDeadline,
+    WorkloadPodGone,
     WorkloadReady,
 }
 
@@ -67,6 +68,7 @@ impl fmt::Debug for Snapshot {
             .field("phase", &c.phase())
             .field("replicas", &c.app["spec"]["replicas"])
             .field("owner", &c.app["metadata"]["annotations"][MARKER])
+            .field("old_pod_present", &!c.app_pods.is_empty())
             .field("ready", &self.ready())
             .field("worker", &c.worker["metadata"]["uid"])
             .field("copy_exit", &self.copy_exit)
@@ -111,6 +113,9 @@ impl Model for RecoveryModel {
         if !s.deleting() {
             actions.push(Event::DeletePlan);
         }
+        if !c.app_pods.is_empty() {
+            actions.push(Event::WorkloadPodGone);
+        }
         if s.released() && !s.ready() {
             actions.push(Event::WorkloadReady);
         }
@@ -133,6 +138,10 @@ impl Model for RecoveryModel {
         match event {
             Event::Reconcile | Event::CrashAfterScale => {
                 self.0.block_on(c.reconcile());
+                // The previous replica still exists when the scale-down patch commits.
+                if s.cluster.app["spec"]["replicas"] == 1 && c.app["spec"]["replicas"] == 0 {
+                    c.add_app_pod();
+                }
                 if event == Event::CrashAfterScale {
                     if c.app == s.cluster.app {
                         return None;
@@ -147,6 +156,7 @@ impl Model for RecoveryModel {
             }
             Event::ExpireDeadline => c.plan["status"]["active"]["deadline"] = json!(0),
             Event::ReplaceWorker => c.worker["metadata"]["uid"] = json!("replacement"),
+            Event::WorkloadPodGone => c.app_pods.clear(),
             Event::WorkloadReady => {
                 c.app["status"]["observedGeneration"] = c.app["metadata"]["generation"].clone();
             }
@@ -177,6 +187,9 @@ impl Model for RecoveryModel {
                             && s.cluster.worker["metadata"]["uid"] == "test-pod")
                 },
             ),
+            Property::<Self>::always("no replacement while the old pod remains", |_, s| {
+                s.cluster.app_pods.is_empty() || s.cluster.app["spec"]["replicas"] == 0
+            }),
             Property::<Self>::always("release the stop before failure or finalization", |_, s| {
                 !(s.finalized() || s.cluster.phase() == "Failed") || s.released()
             }),

@@ -123,6 +123,14 @@ impl Recovery<'_> {
             )
             .await
     }
+    pub(super) async fn restore(&self, run: &Run) -> Result<()> {
+        // Scaling back up can create a replacement while the old Pod is terminating.
+        if self.work.replicas == 0 && !self.stopped().await? {
+            return Ok(());
+        }
+        self.scale(run, false).await
+    }
+
     async fn stopped(&self) -> Result<bool> {
         let selector = &self.work.selector;
         ensure!(
@@ -192,7 +200,7 @@ impl Recovery<'_> {
             }
         }
         if ours {
-            self.scale(run, false).await?;
+            self.restore(run).await?;
             return Ok(Phase::Restoring);
         }
         if phase != Phase::Restoring {
