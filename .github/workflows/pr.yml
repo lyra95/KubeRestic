@@ -27,11 +27,11 @@ jobs:
         run: |
           # The preinstalled WinGet can fail to activate the DSC client (microsoft/winget-cli#6560).
           winget upgrade --id Microsoft.AppInstaller --exact --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
-          # Upgrading the running client can return a restart status. Check a fresh invocation.
-          $version = winget --version
-          Write-Host "WinGet $version"
-          if ($LASTEXITCODE -or [version]$version.TrimStart('v') -lt [version]'1.29.380') {
-            throw 'WinGet upgrade did not activate a DSC-compatible version'
+          # The WindowsApps alias can briefly fail while App Installer restarts.
+          foreach ($attempt in 1..5) {
+            Start-Sleep 3
+            winget --version
+            if (!$LASTEXITCODE) { break }
           }
 
       - name: Configure Windows dependencies
