@@ -13,7 +13,7 @@ The [admission webhook](admission.md) always runs. The Deployment uses `--self-s
 | `WORKER_START_TIMEOUT`  | `10m` (default)                            | Time allowed for a scheduled worker to start. Use a duration of at least `1s`. |
 | `LOCAL_REPOSITORY_ROOT` | `/srv/backups`                             | hostPath repository prefix. Append the namespace and plan name.                |
 | `RCLONE_CONFIG_PATH`    | `/etc/kuberestic/rclone.conf`              | Exact file path allowed for rclone on the node.                                |
-| `TELEGRAM_EVENTS`       | Five failure and warning events            | Comma-separated [event names](notifications.md).                               |
+| `TELEGRAM_EVENTS`       | Six failure and warning events             | Comma-separated [event names](notifications.md).                               |
 
 The controller exits on an invalid namespace, malformed worker image reference, invalid start timeout or invalid storage path. Use absolute paths below `/` without trailing slashes, empty components, `.` or `..`. The worker checks the actual node filesystem at run time. Before exiting on a configuration error in the cluster, the controller attempts to abort interrupted runs and restore workloads that still carry the matching stop marker. This requires API access. Verify recovery before changing controller settings.
 

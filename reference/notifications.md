@@ -4,15 +4,16 @@ The controller uses one Telegram configuration for all plans. Workers receive th
 
 ## Select events
 
-Edit `TELEGRAM_EVENTS` in `deploy/deployment.yaml`. The supplied manifest selects five failure and warning events.
+Edit `TELEGRAM_EVENTS` in `deploy/deployment.yaml`. The supplied manifest selects six failure and warning events.
 
 ```yaml
 - name: TELEGRAM_EVENTS
-  value: BackupFailed,BackupWarning,RestoreFailed,PruneFailed,CheckFailed
+  value: BackupFailed,BackupWarning,RestoreFailed,PruneFailed,CheckFailed,PlanInvalid
 ```
 
 | Event             | When it fires                                                                                                           |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `PlanInvalid`     | An existing plan enters Invalid. Repeated failures stay silent until the plan leaves Invalid.                           |
 | `BackupFailed`    | The controller records a failed backup run, including preparation or retention failures.                                |
 | `BackupWarning`   | The backup container exits with Restic code 3. Some data may be missing.                                                |
 | `BackupSucceeded` | A backup run succeeds. Opt in to include this event.                                                                    |
@@ -21,6 +22,8 @@ Edit `TELEGRAM_EVENTS` in `deploy/deployment.yaml`. The supplied manifest select
 | `CheckFailed`     | The repository check fails.                                                                                             |
 
 Apply the edited Deployment to change the event list. Names are case-sensitive. An unknown name prevents controller startup. Removing or emptying the variable disables delivery.
+
+Admission rejections do not change plan status and cannot trigger `PlanInvalid`. Inspect `status.message` for the current cause. When upgrading, apply the updated CRD before the controller and add `PlanInvalid` to any custom event list.
 
 ## Supply the credentials
 

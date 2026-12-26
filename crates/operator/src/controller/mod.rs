@@ -103,6 +103,13 @@ fn copy_phase(run: &Run, pod: Option<&Pod>, cancel: bool, now: i64) -> Phase {
     }
 }
 
+fn mark_invalid(status: &mut PlanStatus, error: &anyhow::Error) -> Option<Event> {
+    let previous = status.phase;
+    status.phase = Phase::Invalid;
+    status.message = jobs::validation_message(error);
+    (previous != Phase::Invalid).then_some(Event::PlanInvalid)
+}
+
 fn needs_restore_alert(run: &Run, outcome: &Result<Phase>, now: i64) -> bool {
     !run.restore_alerted
         && (outcome.is_err()
@@ -228,9 +235,11 @@ impl ContextData {
         let (mount, schedules) = match self.validate_and_sync(p).await {
             Ok(v) => v,
             Err(e) => {
-                s.phase = Phase::Invalid;
-                s.message = jobs::validation_message(&e);
+                let event = mark_invalid(&mut s, &e);
                 self.save(p, &s).await?;
+                if let Some(event) = event {
+                    self.alerts.notify(p, event).await;
+                }
                 // Invalid CronJobs need a spec change. Preserve previous schedules and their history.
                 if matches!(e.downcast_ref::<kube::Error>(), Some(kube::Error::Api(response)) if response.code == 422)
                 {
@@ -563,6 +572,25 @@ pub fn worker_phase(pod: Option<&Pod>, operation: Operation) -> Phase {
 mod tests {
     use super::*;
     use crate::fixtures::run;
+
+    #[test]
+    fn invalid_alert_fires_once_per_invalid_period() {
+        let mut status = PlanStatus::default();
+        let error = anyhow::anyhow!("missing source");
+        assert_eq!(mark_invalid(&mut status, &error), Some(Event::PlanInvalid));
+        assert_eq!(status.phase, Phase::Invalid);
+        let mut reloaded: PlanStatus = serde_json::from_value(json!(status)).unwrap();
+        assert_eq!(
+            mark_invalid(&mut reloaded, &anyhow::anyhow!("missing worker")),
+            None
+        );
+        assert_eq!(reloaded.message, "missing worker");
+        reloaded.phase = Phase::Ready;
+        assert_eq!(
+            mark_invalid(&mut reloaded, &error),
+            Some(Event::PlanInvalid)
+        );
+    }
 
     #[test]
     fn cancellation_wins_over_copy_completion() {

@@ -109,7 +109,8 @@ mod tests {
                 Event::BackupWarning,
                 Event::RestoreFailed,
                 Event::PruneFailed,
-                Event::CheckFailed
+                Event::CheckFailed,
+                Event::PlanInvalid
             ]
         );
     }

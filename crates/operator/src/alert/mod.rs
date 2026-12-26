@@ -13,6 +13,7 @@ pub enum Event {
     RestoreFailed,
     PruneFailed,
     CheckFailed,
+    PlanInvalid,
 }
 
 impl Event {
@@ -63,6 +64,10 @@ mod tests {
     #[test]
     fn failure_messages_identify_the_plan_and_operation() {
         let plan = example("advanced/deployment");
+        assert_eq!(
+            Event::PlanInvalid.message(&plan),
+            "wordpress/wordpress PlanInvalid"
+        );
         for (operation, message) in [
             (Operation::Backup, "wordpress/wordpress BackupFailed"),
             (Operation::Prune, "wordpress/wordpress PruneFailed"),

@@ -44,7 +44,7 @@ spec:
             - name: RCLONE_CONFIG_PATH
               value: /etc/kuberestic/rclone.conf
             - name: TELEGRAM_EVENTS
-              value: BackupFailed,BackupWarning,RestoreFailed,PruneFailed,CheckFailed
+              value: BackupFailed,BackupWarning,RestoreFailed,PruneFailed,CheckFailed,PlanInvalid
           volumeMounts:
             - name: telegram
               mountPath: /etc/kuberestic/telegram
