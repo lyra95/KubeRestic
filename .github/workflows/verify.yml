@@ -14,6 +14,8 @@ jobs:
           persist-credentials: false
       - name: Check prerequisites
         run: |
+          winget --version
+          winget upgrade --id Microsoft.AppInstaller --exact --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
           winget --info
           winget source update --disable-interactivity
           if (!(Get-Command make -ErrorAction SilentlyContinue)) { choco install make -y }
@@ -24,25 +26,19 @@ jobs:
       - name: Apply WinGet configuration
         run: winget configure -f configuration.winget.yaml --accept-configuration-agreements --disable-interactivity
       - name: Refresh PATH
-        if: "!cancelled()"
         run: |
           [Environment]::GetEnvironmentVariable('Path','Machine').Split(';') >> $env:GITHUB_PATH
           [Environment]::GetEnvironmentVariable('Path','User').Split(';') >> $env:GITHUB_PATH
           "$HOME\go\bin" >> $env:GITHUB_PATH
       - name: Verify WinGet configuration
-        if: "!cancelled()"
         run: winget configure test -f configuration.winget.yaml --accept-configuration-agreements --disable-interactivity
       - name: Install developer tools
-        if: "!cancelled()"
         run: |
           rustup show active-toolchain
           make setup
-      - if: "!cancelled()"
-        run: make -k check audit build book crd-check test-operator test-restic test-kubeconform test-mock test-model test-rust
-      - if: "!cancelled()"
-        run: make crd fmt && git diff --exit-code
+      - run: make -k check audit build book crd-check test-operator test-restic test-kubeconform test-mock test-model test-rust
+      - run: make crd fmt && git diff --exit-code
       - name: Smoke test both servers
-        if: "!cancelled()"
         run: |
           foreach ($target in 'serve', 'serve-model') {
             $port = if ($target -eq 'serve') { 3000 } else { 3001 }
