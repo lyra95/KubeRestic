@@ -2,6 +2,35 @@ use crate::cluster::Cluster;
 use serde_json::json;
 
 #[tokio::test]
+async fn early_worker_failures_survive_restarts_without_replaying_history() {
+    let mut state = Cluster::new();
+    state.reconcile().await;
+    state.reconcile().await;
+    state.start_worker();
+    state.worker["status"] = json!({"phase": "Failed", "reason": "Evicted"});
+    state.reconcile().await;
+    assert_eq!(state.phase(), "Failed");
+    assert_eq!(state.plan["status"]["lastPodUid"], "test-pod");
+    assert!(state.plan["status"]["active"].is_null());
+    assert_eq!(state.app["spec"]["replicas"], 1);
+
+    state.app_pods.push(state.worker.clone());
+    state.worker["metadata"]["name"] = json!("second");
+    state.worker["metadata"]["uid"] = json!("second-uid");
+    state.reconcile().await;
+    assert_eq!(state.plan["status"]["lastPodUid"], "second-uid");
+    let status = state.plan["status"].clone();
+    state.reconcile().await;
+    assert_eq!(state.plan["status"], status);
+    state.app_pods.clear();
+    state.reconcile().await;
+    assert_eq!(
+        state.plan["status"]["completedPodUids"],
+        json!(["second-uid"])
+    );
+}
+
+#[tokio::test]
 async fn scale_down_requires_a_successful_hook_within_its_deadline() {
     for (exit, elapsed, expected) in [(0, 59, "Stopping"), (1, 1, "Failed"), (0, 60, "Failed")] {
         let mut state = Cluster::new();

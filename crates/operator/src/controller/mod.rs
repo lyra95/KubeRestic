@@ -258,11 +258,16 @@ impl ContextData {
                 .list(&ListParams::default().labels(&selector))
                 .await?
                 .items;
+            worker_start::retain_history(&mut s, &pods);
             if self.check_starts(p, &mut s, &schedules, &pods).await? {
                 self.save(p, &s).await?;
                 return Ok(QUICK);
             }
-            Self::select_worker(p, &mut s, &mount, &mut pods)?;
+            if let Some(event) = Self::select_worker(p, &mut s, &mount, &mut pods)? {
+                self.save(p, &s).await?;
+                self.alerts.notify(p, event).await;
+                return Ok(QUICK);
+            }
         }
         self.save(p, &s).await?;
         Ok(if s.active.is_some() || s.phase == Phase::Pending {
@@ -277,13 +282,44 @@ impl ContextData {
         s: &mut PlanStatus,
         mount: &Resolved,
         pods: &mut Vec<Pod>,
-    ) -> Result<()> {
+    ) -> Result<Option<Event>> {
         let generation = s.observed_generation.to_string();
-        pods.retain(|pod| pod.labels().get(GENERATION) == Some(&generation));
+        pods.retain(|pod| {
+            pod.labels().get(GENERATION) == Some(&generation)
+                && pod
+                    .metadata
+                    .uid
+                    .as_ref()
+                    .is_some_and(|uid| !s.completed_pod_uids.contains(uid))
+        });
         pods.sort_by_key(|pod| pod.metadata.creation_timestamp.clone());
+        if let Some(pod) = pods.iter().find(|pod| {
+            pod.status
+                .as_ref()
+                .and_then(|status| status.phase.as_deref())
+                == Some("Failed")
+        }) {
+            let op = serde_json::from_value(json!(pod.labels().get(ACTION)))?;
+            let uid = pod.uid().context("missing worker pod UID")?;
+            s.completed_pod_uids.push(uid.clone());
+            s.last_pod_uid = Some(uid);
+            s.phase = worker_phase(Some(pod), op);
+            s.message = format!(
+                "{} pod {}: {:?} before worker selection",
+                op.name(),
+                pod.name_any(),
+                s.phase
+            );
+            let event = if s.phase == Phase::Warning {
+                Event::BackupWarning
+            } else {
+                Event::failure(op)
+            };
+            return Ok(Some(event));
+        }
         if let Some(pod) = pods
             .iter()
-            .find(|pod| !finished(pod) && pod.uid() != s.last_pod_uid && worker_start::started(pod))
+            .find(|pod| !finished(pod) && worker_start::started(pod))
         {
             let operation: Operation = serde_json::from_value(json!(pod.labels().get(ACTION)))?;
             ensure!(
@@ -307,10 +343,7 @@ impl ContextData {
             });
             s.phase = Phase::Pending;
             s.message = scheduling::blocker(pod).unwrap_or_default();
-        } else if let Some(pod) = pods
-            .iter()
-            .find(|pod| !finished(pod) && pod.uid() != s.last_pod_uid)
-        {
+        } else if let Some(pod) = pods.iter().find(|pod| !finished(pod)) {
             s.phase = Phase::Pending;
             s.message = scheduling::blocker(pod).unwrap_or_else(|| {
                 format!(
@@ -319,7 +352,7 @@ impl ContextData {
                 )
             });
         }
-        Ok(())
+        Ok(None)
     }
     async fn drive_stop(
         &self,

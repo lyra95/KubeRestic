@@ -303,6 +303,7 @@ pub struct PlanStatus {
     pub message: String,
     pub last_backup_time: Option<String>,
     pub last_pod_uid: Option<String>,
+    pub completed_pod_uids: Vec<String>,
     pub active: Option<Run>,
 }
 #[derive(Deserialize, Serialize, Clone, Debug, JsonSchema, PartialEq, Eq, Default, Copy)]

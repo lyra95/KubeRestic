@@ -630,6 +630,11 @@ spec:
                 - restoreAlerted
                 - staged
                 type: object
+              completedPodUids:
+                default: []
+                items:
+                  type: string
+                type: array
               lastBackupTime:
                 nullable: true
                 type: string

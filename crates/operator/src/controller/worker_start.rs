@@ -41,6 +41,19 @@ pub fn timeout() -> Result<Duration> {
     Ok(duration)
 }
 
+// Keep completed workers out of selection until their Pods leave Job history.
+pub(super) fn retain_history(status: &mut PlanStatus, pods: &[Pod]) {
+    if let Some(uid) = &status.last_pod_uid
+        && !status.completed_pod_uids.contains(uid)
+    {
+        status.completed_pod_uids.push(uid.clone());
+    }
+    status.completed_pod_uids.retain(|uid| {
+        pods.iter()
+            .any(|pod| pod.metadata.uid.as_ref() == Some(uid))
+    });
+}
+
 // The validate container starts while Kubernetes still reports the Pod as Pending.
 pub fn started(pod: &Pod) -> bool {
     let Some(status) = &pod.status else {

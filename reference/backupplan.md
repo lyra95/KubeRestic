@@ -44,6 +44,7 @@ The controller manages [notifications](notifications.md) for every plan. Applica
 | `phase`              | Current state or most recent operation result.                                                                                                            |
 | `message`            | Configuration error or run summary, often including the worker Pod name.                                                                                  |
 | `lastBackupTime`     | Timestamp of the last observed successful backup. A prune, check, or warning does not advance it.                                                         |
+| `completedPodUids`   | Processed worker UIDs retained while the Pods are visible, to prevent replaying failures.                                                               |
 | `lastPodUid`         | UID of the last worker processed to completion.                                                                                                           |
 | `active`             | The current operation, worker identity, optional workload kind, name and UID, staging flag, deadline in Unix seconds when applicable, and recovery flags. |
 

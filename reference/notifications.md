@@ -28,6 +28,10 @@ Add the keys `telegram-token` and `telegram-chat` to the `backup-credentials` Se
 
 If both keys are absent, delivery stays off. With events enabled, providing only one key prevents startup. An incomplete rotation after startup produces a delivery error. A message contains the namespace, plan name, and event, for example `demo/archive BackupWarning`.
 
+## Early worker failures
+
+A worker Pod already in `Failed` when the controller first observes it triggers the operation's failure event, or `BackupWarning` for exit code 3. Only the current plan generation is considered. On upgrade, retained failed Pods without a recorded completion may trigger a one-time alert. A Pod deleted before observation leaves no Pod status to inspect.
+
 ## Detect a missing run
 
 Notifications are best effort. An unavailable controller cannot send an alert and there is no delivery retry queue. Monitor the age of `status.lastBackupTime` externally against each plan's schedule. A successful maintenance run can change `status.phase` without advancing the last successful backup time.
