@@ -29,6 +29,23 @@ make test-rust
 
 The configuration installs the Podman CLI, kind and kubectl on Windows. It does not create a VM or cluster. Run `make test-envtest` and `make test-kind` in Linux with the dependencies described below. Windows executables alone do not provide that environment.
 
+## Linux setup with Nix
+
+On x86-64 Linux, install Nix with the `nix-command` and `flakes` features enabled. From the repository root, enter the [development shell](../flake.nix).
+
+```sh
+nix develop
+make check
+make audit
+make book
+```
+
+The shell provides the build dependencies, treefmt, Cargo tools and test clients. Skip `make setup` inside the shell. Rustup uses the repository's stable toolchain. Cargo, rustup, Go, npm and the integration tests may download additional files.
+
+For the full suite, start Docker on the host and make sure your user can run `docker info`. The shell provides the CLI. Run `make test` inside the shell or `nix develop -c make test` from the checkout. The kind tests create and remove a disposable cluster.
+
+The flake follows `nixpkgs-unstable`. To refresh the package set for both local development and CI, run `nix flake update nixpkgs`, test the shell and commit the updated `flake.lock`.
+
 ## Workspace
 
 The root `Cargo.toml` defines dependency versions, package metadata, profiles, and lints. All three packages share one lockfile.
@@ -57,7 +74,7 @@ Centralize paths in [paths.rs](../crates/test-support/src/paths.rs). Keep fixtur
 
 ## Format the repository
 
-Install rustfmt, Go, Git, GNU Make and Node.js with npx on PATH. Run `make setup` to install the development tools. If treefmt is missing from PATH, the target builds it from a temporary checkout of the default branch to work around [treefmt issue #716](https://github.com/numtide/treefmt/issues/716). Ensure the Go binary directory (`GOBIN`, or `GOPATH/bin` by default) is on PATH. Treefmt runs Prettier and Taplo through `npx` and shfmt through `go run`. These commands request the latest releases and may need network access even when cached. Run `make fmt` from the repository root to format files. Use `treefmt --no-cache` after changing formatter settings.
+Outside the Nix shell, install rustfmt, Go, Git, GNU Make and Node.js with npx on PATH. Run `make setup` to install the development tools. If treefmt is missing from PATH, the target builds it from a temporary checkout of the default branch to work around [treefmt issue #716](https://github.com/numtide/treefmt/issues/716). Ensure the Go binary directory (`GOBIN`, or `GOPATH/bin` by default) is on PATH. Treefmt runs Prettier and Taplo through `npx` and shfmt through `go run`. These commands request the latest releases and may need network access even when cached. Run `make fmt` from the repository root to format files. Use `treefmt --no-cache` after changing formatter settings.
 
 Keep file routing in `treefmt.toml`. Configure Rust in `rustfmt.toml`, Markdown and YAML in
 `.prettierrc.yaml`, TOML in `taplo.toml`, and shell scripts in `.editorconfig`. Prettier skips the generated CRD and local files
@@ -65,7 +82,7 @@ listed in `.prettierignore`.
 
 ## Check a change
 
-Install GNU Make and run `make setup` to install cargo-shear, cargo-deny, and typos with Cargo. Run `make check` for formatting, linting, and `test-fast`. Run `make audit` separately to check dependency advisories, licenses, bans, and sources.
+Outside the Nix shell, install GNU Make and run `make setup` to install cargo-shear, cargo-deny, and typos with Cargo. Run `make check` for formatting, linting, and `test-fast`. Run `make audit` separately to check dependency advisories, licenses, bans, and sources.
 
 Run `make lint-shell` for ShellCheck alone. The Makefile runs the latest npm wrapper through `npx`. The wrapper downloads the latest ShellCheck binary from GitHub on first use. ShellCheck follows the scripts sourced by `e2e/kind/run.sh` so setup, cleanup and all test cases share the same shell context. Add new standalone entry points to `lint-shell`.
 

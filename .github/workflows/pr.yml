@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      CARGO_INSTALL_ROOT: ${{ github.workspace }}\target\tools
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Update WinGet
+        run: |
+          # The preinstalled WinGet can fail to activate the DSC client (microsoft/winget-cli#6560).
+          winget upgrade --id Microsoft.AppInstaller --exact --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+          # The WindowsApps alias can briefly fail while App Installer restarts.
+          foreach ($attempt in 1..5) {
+            Start-Sleep 3
+            winget --version
+            if (!$LASTEXITCODE) { break }
+          }
+
+      - name: Configure Windows dependencies
+        run: |
+          winget configure -f configuration.winget.yaml --accept-configuration-agreements --disable-interactivity
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          [Environment]::GetEnvironmentVariable('Path', 'Machine').Split(';') >> $env:GITHUB_PATH
+          [Environment]::GetEnvironmentVariable('Path', 'User').Split(';') >> $env:GITHUB_PATH
+          "$HOME\go\bin" >> $env:GITHUB_PATH
+          "$env:CARGO_INSTALL_ROOT\bin" >> $env:GITHUB_PATH
+
+      - name: Verify Windows dependencies
+        run: winget configure test -f configuration.winget.yaml --accept-configuration-agreements --disable-interactivity
+
+      - name: Update stable Rust
+        id: rust
+        run: |
+          rustup update stable --no-self-update
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "version=$(rustc --version)" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ env.CARGO_INSTALL_ROOT }}
+            target/debug
+          key: windows-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock', 'Makefile') }}
+
+      - name: Install developer tools
+        run: make setup
+
+      - name: Build and run Windows checks
+        # Let Clippy and tests reuse the build while independent checks run in parallel.
+        run: >-
+          make -j4 -k --output-sync=target
+          --eval="lint test-rust: build"
+          fmt-check lint audit book test-rust
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+      - name: Check the flake and prepare stable Rust
+        id: rust
+        run: |
+          nix flake check --no-update-lock-file
+          nix develop -c rustup update stable --no-self-update
+          version=$(nix develop -c rustc --version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/debug
+          key: linux-${{ steps.rust.outputs.version }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Build and run Linux checks
+        run: >-
+          nix develop -c make -j4 -k --output-sync=target
+          --eval="lint test-rust test-envtest: build"
+          fmt-check lint audit book test
