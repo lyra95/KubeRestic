@@ -41,4 +41,4 @@ A worker Pod already in `Failed` when the controller first observes it triggers 
 
 ## Detect a missing run
 
-Notifications are best effort. An unavailable controller cannot send an alert and there is no delivery retry queue. Monitor the age of `status.lastBackupTime` externally against each plan's schedule. A successful maintenance run can change `status.phase` without advancing the last successful backup time.
+A background queue holds up to 64 alerts. Delivery retries connection failures, HTTP 429 and server errors twice, with one and two second delays. A Telegram retry delay of up to 60 seconds takes precedence. Ambiguous read timeouts are not retried. Delivery is best effort. A full queue drops new alerts, and restarting the controller loses queued messages. Monitor the age of `status.lastBackupTime` externally against each plan's schedule. A successful maintenance run can change `status.phase` without advancing the last successful backup time.

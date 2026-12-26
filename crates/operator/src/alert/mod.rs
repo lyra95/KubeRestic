@@ -36,24 +36,41 @@ impl Event {
 
 #[derive(Default)]
 pub struct Alerts {
-    telegram: Option<Telegram>,
+    queue: Option<tokio::sync::mpsc::Sender<String>>,
+    events: Vec<Event>,
 }
 
 impl Alerts {
     pub fn from_env() -> anyhow::Result<Self> {
+        let Some(telegram) = Telegram::from_env()? else {
+            return Ok(Self::default());
+        };
+        let events = telegram.events.clone();
+        let (queue, mut receiver) = tokio::sync::mpsc::channel::<String>(64);
+        tokio::spawn(async move {
+            while let Some(message) = receiver.recv().await {
+                if let Err(e) = telegram.send(&message).await {
+                    eprintln!(
+                        "Telegram notification failed for {}: {e}",
+                        message.lines().next().unwrap_or_default()
+                    );
+                }
+            }
+        });
         Ok(Self {
-            telegram: Telegram::from_env()?,
+            queue: Some(queue),
+            events,
         })
     }
 
-    pub async fn notify(&self, plan: &BackupPlan, event: Event, detail: &str) {
-        if let Some(telegram) = &self.telegram
-            && telegram.events.contains(&event)
-            && let Err(e) = telegram
-                .send(&format!("{}\n{detail}", event.message(plan)))
-                .await
+    pub fn notify(&self, plan: &BackupPlan, event: Event, detail: &str) {
+        if let Some(queue) = &self.queue
+            && self.events.contains(&event)
+            && queue
+                .try_send(format!("{}\n{detail}", event.message(plan)))
+                .is_err()
         {
-            eprintln!("Telegram notification failed for {}: {e}", plan.name_any());
+            eprintln!("Telegram queue full or closed for {}", plan.name_any());
         }
     }
 }

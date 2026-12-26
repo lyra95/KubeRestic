@@ -237,7 +237,7 @@ impl ContextData {
                 let event = mark_invalid(&mut s, &e);
                 self.save(p, &s).await?;
                 if let Some(event) = event {
-                    self.alerts.notify(p, event, "Check status.message").await;
+                    self.alerts.notify(p, event, "Check status.message");
                 }
                 // Invalid CronJobs need a spec change. Preserve previous schedules and their history.
                 if matches!(e.downcast_ref::<kube::Error>(), Some(kube::Error::Api(response)) if response.code == 422)
@@ -269,12 +269,12 @@ impl ContextData {
             worker_start::retain_history(&mut s, &pods);
             if let Some(event) = self.check_starts(p, &mut s, &schedules, &pods).await? {
                 self.save(p, &s).await?;
-                self.alerts.notify(p, event, "Worker start timeout").await;
+                self.alerts.notify(p, event, "Worker start timeout");
                 return Ok(QUICK);
             }
             if let Some(event) = Self::select_worker(p, &mut s, &mount, &mut pods)? {
                 self.save(p, &s).await?;
-                self.alerts.notify(p, event, &s.message).await;
+                self.alerts.notify(p, event, &s.message);
                 return Ok(QUICK);
             }
         }
@@ -519,11 +519,10 @@ impl ContextData {
         self.save(p, s).await?;
         if restore_alert {
             self.alerts
-                .notify(p, Event::RestoreFailed, "Check workload recovery")
-                .await;
+                .notify(p, Event::RestoreFailed, "Check workload recovery");
         }
         if let Some(event) = event {
-            self.alerts.notify(p, event, &s.message).await;
+            self.alerts.notify(p, event, &s.message);
         }
         Ok(())
     }
