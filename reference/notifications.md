@@ -31,6 +31,8 @@ Add the keys `telegram-token` and `telegram-chat` to the `backup-credentials` Se
 
 If both keys are absent, delivery stays off. With events enabled, providing only one key prevents startup. An incomplete rotation after startup produces a delivery error. A message contains the namespace, plan name, and event, for example `demo/archive BackupWarning`.
 
+Worker failures include the Pod name and, when available, the failing container and exit code. Backup worker exit 90 identifies a successful snapshot followed by failed retention. Inspect the repository before retrying. Raw logs and termination messages stay out of Telegram. Notifications follow the status write to avoid duplicate alerts on write conflicts.
+
 ## Early worker failures
 
 A worker Pod already in `Failed` when the controller first observes it triggers the operation's failure event, or `BackupWarning` for exit code 3. Only the current plan generation is considered. On upgrade, retained failed Pods without a recorded completion may trigger a one-time alert. A Pod deleted before observation leaves no Pod status to inspect.

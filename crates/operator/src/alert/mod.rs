@@ -46,10 +46,12 @@ impl Alerts {
         })
     }
 
-    pub async fn notify(&self, plan: &BackupPlan, event: Event) {
+    pub async fn notify(&self, plan: &BackupPlan, event: Event, detail: &str) {
         if let Some(telegram) = &self.telegram
             && telegram.events.contains(&event)
-            && let Err(e) = telegram.send(&event.message(plan)).await
+            && let Err(e) = telegram
+                .send(&format!("{}\n{detail}", event.message(plan)))
+                .await
         {
             eprintln!("Telegram notification failed for {}: {e}", plan.name_any());
         }

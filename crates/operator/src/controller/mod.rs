@@ -222,7 +222,6 @@ impl ContextData {
         let mut s = p.status.clone().unwrap_or_default();
         if let Some(run) = s.active.take() {
             self.advance(p, &mut s, run).await?;
-            self.save(p, &s).await?;
             return Ok(QUICK);
         }
         if deleting {
@@ -238,7 +237,7 @@ impl ContextData {
                 let event = mark_invalid(&mut s, &e);
                 self.save(p, &s).await?;
                 if let Some(event) = event {
-                    self.alerts.notify(p, event).await;
+                    self.alerts.notify(p, event, "Check status.message").await;
                 }
                 // Invalid CronJobs need a spec change. Preserve previous schedules and their history.
                 if matches!(e.downcast_ref::<kube::Error>(), Some(kube::Error::Api(response)) if response.code == 422)
@@ -268,13 +267,14 @@ impl ContextData {
                 .await?
                 .items;
             worker_start::retain_history(&mut s, &pods);
-            if self.check_starts(p, &mut s, &schedules, &pods).await? {
+            if let Some(event) = self.check_starts(p, &mut s, &schedules, &pods).await? {
                 self.save(p, &s).await?;
+                self.alerts.notify(p, event, "Worker start timeout").await;
                 return Ok(QUICK);
             }
             if let Some(event) = Self::select_worker(p, &mut s, &mount, &mut pods)? {
                 self.save(p, &s).await?;
-                self.alerts.notify(p, event).await;
+                self.alerts.notify(p, event, &s.message).await;
                 return Ok(QUICK);
             }
         }
@@ -319,6 +319,7 @@ impl ContextData {
                 pod.name_any(),
                 s.phase
             );
+            s.message.push_str(&failure_detail(pod));
             let event = if s.phase == Phase::Warning {
                 Event::BackupWarning
             } else {
@@ -450,6 +451,7 @@ impl ContextData {
                 .unwrap_or_default();
         }
         let mut hook_timeout = false;
+        let mut restore_alert = false;
         let next = match old {
             Phase::Pending => {
                 if should_abort(&run, pod.as_ref(), cancel, now) {
@@ -496,7 +498,7 @@ impl ContextData {
                     .drive_stop(p, &mut run, old, pod.as_ref(), cancel, now)
                     .await;
                 if needs_restore_alert(&run, &outcome, now) {
-                    self.alerts.notify(p, Event::RestoreFailed).await;
+                    restore_alert = true;
                     run.restore_alerted = true;
                 }
                 match outcome {
@@ -511,25 +513,73 @@ impl ContextData {
             _ => anyhow::bail!("invalid active phase"),
         };
         s.phase = next;
-        if matches!(next, Phase::Succeeded | Phase::Failed | Phase::Warning) {
-            s.last_pod_uid = Some(run.pod_uid);
-            s.message = format!("{} pod {}: {next:?}", run.operation.name(), run.pod);
-            if hook_timeout {
-                s.message.push_str(" (preBackup timeout)");
-            }
-            if next == Phase::Failed {
-                self.alerts.notify(p, Event::failure(run.operation)).await;
-            } else if next == Phase::Warning {
-                self.alerts.notify(p, Event::BackupWarning).await;
-            } else if run.operation == Operation::Backup {
-                s.last_backup_time = Some(Timestamp::now().to_string());
-                self.alerts.notify(p, Event::BackupSucceeded).await;
-            }
-        } else {
-            s.active = Some(run);
+        let event = record_outcome(s, run, pod.as_ref(), hook_timeout);
+        self.save(p, s).await?;
+        if restore_alert {
+            self.alerts
+                .notify(p, Event::RestoreFailed, "Check workload recovery")
+                .await;
+        }
+        if let Some(event) = event {
+            self.alerts.notify(p, event, &s.message).await;
         }
         Ok(())
     }
+}
+
+fn record_outcome(
+    s: &mut PlanStatus,
+    run: Run,
+    pod: Option<&Pod>,
+    hook_timeout: bool,
+) -> Option<Event> {
+    let next = s.phase;
+    let mut event = None;
+    if matches!(next, Phase::Succeeded | Phase::Failed | Phase::Warning) {
+        s.last_pod_uid = Some(run.pod_uid);
+        s.message = format!("{} pod {}: {next:?}", run.operation.name(), run.pod);
+        if hook_timeout {
+            s.message.push_str(" (preBackup timeout)");
+        }
+        if next == Phase::Failed {
+            if let Some(worker) = pod {
+                s.message.push_str(&failure_detail(worker));
+            } else {
+                s.message.push_str(" (worker missing or replaced)");
+            }
+            event = Some(Event::failure(run.operation));
+        } else if next == Phase::Warning {
+            event = Some(Event::BackupWarning);
+        } else if run.operation == Operation::Backup {
+            s.last_backup_time = Some(Timestamp::now().to_string());
+            event = Some(Event::BackupSucceeded);
+        }
+    } else {
+        s.active = Some(run);
+    }
+    event
+}
+
+// Never forward raw worker logs, termination messages or API errors to Telegram.
+fn failure_detail(pod: &Pod) -> String {
+    if let Some(status) = &pod.status {
+        for container in status
+            .init_container_statuses
+            .iter()
+            .chain(status.container_statuses.iter())
+            .flatten()
+        {
+            if let Some(exit) = container.state.as_ref().and_then(|s| s.terminated.as_ref())
+                && exit.exit_code != 0
+            {
+                if container.name == "backup" && exit.exit_code == crate::worker::RETENTION_FAILED {
+                    return " (snapshot created, retention failed)".into();
+                }
+                return format!(" ({} exited {})", container.name, exit.exit_code);
+            }
+        }
+    }
+    String::new()
 }
 
 fn hook_pending(worker: &Pod) -> bool {
@@ -625,6 +675,29 @@ mod tests {
         assert!(!needs_restore_alert(&run, &Ok(Phase::Running), 300));
         run.restore_alerted = true;
         assert!(!needs_restore_alert(&run, &error, 301));
+    }
+
+    #[test]
+    fn report_only_safe_failure_details() {
+        let mut pod: Pod = serde_json::from_value(json!({
+            "metadata": {},
+            "status": {"containerStatuses": [{
+                "name":"backup", "image":"worker", "imageID":"worker", "ready":false, "restartCount":0,
+                "state":{"terminated":{"exitCode":crate::worker::RETENTION_FAILED,"message":"private"}}
+            }]}
+        })).unwrap();
+        assert_eq!(
+            failure_detail(&pod),
+            " (snapshot created, retention failed)"
+        );
+        pod.status
+            .as_mut()
+            .unwrap()
+            .container_statuses
+            .as_mut()
+            .unwrap()[0]
+            .name = "pre-backup".into();
+        assert_eq!(failure_detail(&pod), " (pre-backup exited 90)");
     }
 
     #[test]

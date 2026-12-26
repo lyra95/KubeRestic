@@ -163,7 +163,7 @@ impl ContextData {
         status: &mut PlanStatus,
         schedules: &[CronJob],
         pods: &[Pod],
-    ) -> Result<bool> {
+    ) -> Result<Option<Event>> {
         let ns = plan.namespace().context("missing namespace")?;
         let plan_uid = plan.uid().context("missing plan UID")?;
         let jobs = Api::<Job>::namespaced(self.client.clone(), &ns);
@@ -222,14 +222,13 @@ impl ContextData {
                         "Worker start timeout after {}s for Job {name}. {reason}",
                         self.worker_start_timeout.as_secs()
                     );
-                    self.alerts.notify(plan, Event::failure(op)).await;
-                    return Ok(true);
+                    return Ok(Some(Event::failure(op)));
                 }
                 status.phase = Phase::Pending;
                 status.message = reason;
             }
         }
-        Ok(false)
+        Ok(None)
     }
 }
 

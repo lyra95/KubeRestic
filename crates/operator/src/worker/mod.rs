@@ -13,6 +13,8 @@ use tokio::{
     time::{sleep, timeout},
 };
 
+pub const RETENTION_FAILED: i32 = 90;
+
 struct Gate {
     api: Api<BackupPlan>,
     name: String,
@@ -190,11 +192,10 @@ pub async fn run(step: &str) -> Result<i32> {
                 if op == Operation::Backup
                     && result == 0
                     && let Some(retention) = &plan.spec.retention
+                    && !matches!(restic::run(forget_args(retention, &tag)?).await, Ok(0))
                 {
-                    ensure!(
-                        restic::run(forget_args(retention, &tag)?).await? == 0,
-                        "retention failed"
-                    );
+                    eprintln!("snapshot created but retention failed");
+                    return Ok(RETENTION_FAILED);
                 }
                 Ok(result)
             };
