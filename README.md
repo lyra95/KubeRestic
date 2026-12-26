@@ -45,7 +45,7 @@ Start with the [basic plan](examples/basic/backup.yaml) above. Each [advanced ex
 | ----------------------------------------------------- | -------------------------------------------------------------- |
 | Back up one PVC to another                            | [PVC repository](examples/advanced/pvc-repository/backup.yaml) |
 | Send a PVC to an rclone remote                        | [Remote storage](examples/advanced/remote-storage/backup.yaml) |
-| Check files and directories before backup             | [Validation](examples/advanced/validation/backup.yaml)         |
+| Check files and directories before backup             | [Pre-backup hook](examples/advanced/validation/backup.yaml)    |
 | Keep snapshots, prune unused data and check integrity | [Maintenance](examples/advanced/maintenance/backup.yaml)       |
 | Pause WordPress while copying files                   | [Deployment](examples/advanced/deployment/backup.yaml)         |
 | Stage a PostgreSQL data volume                        | [StatefulSet](examples/advanced/statefulset/backup.yaml)       |

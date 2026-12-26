@@ -358,6 +358,38 @@ impl ContextData {
         .await
     }
 
+    async fn hook_ready(&self, plan: &BackupPlan, pod: &Pod) -> Result<Phase> {
+        let Some(hook) = &plan.spec.hooks.pre_backup else {
+            return Ok(Phase::Ready);
+        };
+        let states = pod
+            .status
+            .as_ref()
+            .and_then(|s| s.init_container_statuses.as_deref())
+            .unwrap_or_default();
+        let terminated = |name: &str| {
+            states
+                .iter()
+                .find(|s| s.name == name)
+                .and_then(|s| s.state.as_ref()?.terminated.as_ref())
+        };
+        let start = terminated("validate")
+            .and_then(|t| t.finished_at.as_ref())
+            .context("missing validation timestamp")?;
+        let end = terminated("pre-backup")
+            .and_then(|t| t.finished_at.as_ref())
+            .map_or_else(k8s_openapi::jiff::Timestamp::now, |t| t.0);
+        if Duration::try_from(end.duration_since(start.0)).unwrap_or_default() >= hook.timeout()? {
+            self.cancel_hook(plan, pod).await?;
+            return Ok(Phase::Failed);
+        }
+        Ok(if init_done(pod, "pre-backup") {
+            Phase::Ready
+        } else {
+            Phase::Pending
+        })
+    }
+
     async fn advance(&self, p: &BackupPlan, s: &mut PlanStatus, mut run: Run) -> Result<()> {
         let now = Timestamp::now().as_second();
         let pod = self
@@ -375,14 +407,27 @@ impl ContextData {
                 .and_then(scheduling::blocker)
                 .unwrap_or_default();
         }
+        let mut hook_timeout = false;
         let next = match old {
             Phase::Pending => {
                 if should_abort(&run, pod.as_ref(), cancel, now) {
+                    if cancel
+                        && let Some(worker) = &pod
+                        && hook_pending(worker)
+                    {
+                        self.cancel_hook(p, worker).await?;
+                    }
                     Phase::Failed
                 } else if run.operation != Operation::Backup {
                     Phase::Running
                 } else if !pod.as_ref().is_some_and(|pod| init_done(pod, "validate")) {
                     Phase::Pending
+                } else if let Some(worker) = &pod
+                    && let phase = self.hook_ready(p, worker).await?
+                    && phase != Phase::Ready
+                {
+                    hook_timeout = phase == Phase::Failed;
+                    phase
                 } else {
                     match resolve(&self.client, &self.settings, p).await {
                         Ok(fresh)
@@ -427,6 +472,9 @@ impl ContextData {
         if matches!(next, Phase::Succeeded | Phase::Failed | Phase::Warning) {
             s.last_pod_uid = Some(run.pod_uid);
             s.message = format!("{} pod {}: {next:?}", run.operation.name(), run.pod);
+            if hook_timeout {
+                s.message.push_str(" (preBackup timeout)");
+            }
             if next == Phase::Failed {
                 self.alerts.notify(p, Event::failure(run.operation)).await;
             } else if next == Phase::Warning {
@@ -440,6 +488,16 @@ impl ContextData {
         }
         Ok(())
     }
+}
+
+fn hook_pending(worker: &Pod) -> bool {
+    init_done(worker, "validate")
+        && !init_done(worker, "pre-backup")
+        && worker
+            .spec
+            .as_ref()
+            .and_then(|s| s.init_containers.as_ref())
+            .is_some_and(|steps| steps.iter().any(|step| step.name == "pre-backup"))
 }
 
 pub fn worker_phase(pod: Option<&Pod>, operation: Operation) -> Phase {

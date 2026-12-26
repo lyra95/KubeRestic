@@ -145,7 +145,7 @@ Paths below are relative to [the operator source](../crates/operator/src).
 | `source/workload.rs`     | Deployment and StatefulSet access                              |
 | `webhook.rs`             | HTTPS admission endpoint                                       |
 | `worker/mod.rs`          | Run authorization, staging, and step execution                 |
-| `worker/validation.rs`   | Source and staged file checks                                  |
+| `source/validation.rs`   | Empty source and file size checks                              |
 | `worker/restic.rs`       | Restic command arguments and process execution                 |
 | `alert/mod.rs`           | Alert events, message formatting, and delivery routing         |
 | `alert/telegram.rs`      | Telegram configuration, credentials, and HTTP delivery         |

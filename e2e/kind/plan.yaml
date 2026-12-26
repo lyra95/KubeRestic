@@ -16,8 +16,10 @@ spec:
         maxDowntime: 2m
     staging:
       method: Copy
-  validation:
-    nonEmptyFiles: [proof]
+  hooks:
+    preBackup:
+      image: localhost/kuberestic:kind-e2e
+      command: ["/usr/bin/test", "-s", "/source/proof"]
   repository:
     persistentVolumeClaim:
       claimName: backups

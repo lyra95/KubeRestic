@@ -62,9 +62,31 @@ impl Source {
     }
 }
 
+fn check_hooks(spec: &crate::api::BackupPlanSpec) -> Result<()> {
+    if let Some(hook) = &spec.hooks.pre_backup {
+        docker_image_reference::Reference::from_str(&hook.image)
+            .context("invalid preBackup image")?;
+        ensure!(
+            hook.command
+                .first()
+                .is_some_and(|arg| !arg.trim().is_empty()),
+            "missing preBackup command"
+        );
+        ensure!(
+            hook.command
+                .iter()
+                .chain(&hook.args)
+                .all(|arg| !arg.contains('\0')),
+            "invalid preBackup argument"
+        );
+        hook.timeout()?;
+    }
+    Ok(())
+}
+
 pub fn check_spec(p: &BackupPlan) -> Result<()> {
     let spec = &p.spec;
-    validation::compile(&spec.validation)?;
+    check_hooks(spec)?;
     if let Some(q) = &spec.strategy.quiesce {
         ensure!(valid_name(&q.scale_down.name), "invalid workload name");
     }

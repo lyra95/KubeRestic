@@ -18,7 +18,6 @@ axum.workspace = true
 axum-server.workspace = true
 docker-image-reference.workspace = true
 futures.workspace = true
-globset.workspace = true
 jiff.workspace = true
 k8s-quantity.workspace = true
 k8s-openapi.workspace = true

@@ -32,7 +32,7 @@ pub struct BackupPlanSpec {
     pub strategy: Strategy,
     pub repository: Repository,
     #[serde(default)]
-    pub validation: Validation,
+    pub hooks: Hooks,
     pub retention: Option<Retention>,
     pub prune: Option<Prune>,
     pub check: Option<Check>,
@@ -223,17 +223,33 @@ pub struct SecretKey {
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
-pub struct Validation {
-    pub non_empty_files: Vec<String>,
-    pub directories: Vec<String>,
-    pub any_files: Vec<String>,
-    pub collections: Vec<Collection>,
+pub struct Hooks {
+    pub pre_backup: Option<PreBackupHook>,
 }
+
 #[derive(Deserialize, Serialize, Clone, Debug, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Collection {
-    pub file: String,
-    pub sibling_directories: Vec<String>,
+pub struct PreBackupHook {
+    pub image: String,
+    pub command: Vec<String>,
+    #[serde(default)]
+    pub args: Vec<String>,
+    pub timeout: Option<String>,
+}
+
+impl PreBackupHook {
+    pub fn timeout(&self) -> Result<Duration> {
+        let span = SpanParser::new()
+            .parse_span(self.timeout.as_deref().unwrap_or("1m"))
+            .and_then(|span| span.to_duration(SpanRelativeTo::days_are_24_hours()))
+            .context("invalid preBackup timeout")?;
+        let duration = Duration::try_from(span).context("negative preBackup timeout")?;
+        ensure!(
+            (Duration::from_secs(1)..=Duration::from_hours(24)).contains(&duration),
+            "preBackup timeout must be between 1s and 24h"
+        );
+        Ok(duration)
+    }
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, JsonSchema)]

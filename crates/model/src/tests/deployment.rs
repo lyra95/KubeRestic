@@ -1,6 +1,35 @@
 use crate::cluster::Cluster;
 use serde_json::json;
 
+#[tokio::test]
+async fn scale_down_requires_a_successful_hook_within_its_deadline() {
+    for (exit, elapsed, expected) in [(0, 59, "Stopping"), (1, 1, "Failed"), (0, 60, "Failed")] {
+        let mut state = Cluster::new();
+        state.plan["spec"]["hooks"] =
+            json!({"preBackup":{"image":"busybox:1.38.0","command":["true"]}});
+        state.reconcile().await;
+        state.reconcile().await;
+        state.start_worker();
+        state.reconcile().await;
+        state.complete("validate", 0);
+        let start = k8s_openapi::jiff::Timestamp::now();
+        state.worker["status"]["initContainerStatuses"][0]["state"]["terminated"]["finishedAt"] =
+            json!(start.to_string());
+        state.reconcile().await;
+        assert_eq!(state.phase(), "Pending");
+        assert_eq!(state.app["spec"]["replicas"], 1);
+        state.complete("pre-backup", exit);
+        let end = start
+            .checked_add(std::time::Duration::from_secs(elapsed))
+            .unwrap();
+        state.worker["status"]["initContainerStatuses"][1]["state"]["terminated"]["finishedAt"] =
+            json!(end.to_string());
+        state.reconcile().await;
+        assert_eq!(state.phase(), expected);
+        assert_eq!(state.app["spec"]["replicas"], 1);
+    }
+}
+
 async fn copying() -> Cluster {
     let mut state = Cluster::new();
     state.reconcile().await;

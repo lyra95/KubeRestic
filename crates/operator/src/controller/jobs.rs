@@ -186,6 +186,35 @@ fn configure_repository(
     ]);
 }
 
+fn pre_backup_container(
+    hook: &crate::api::PreBackupHook,
+    origin: &Value,
+    volumes: &mut Vec<Value>,
+) -> Value {
+    // Replace automatic token injection with an explicit projection for worker steps only.
+    volumes.push(json!({
+        "name": "worker-api",
+        "projected": {
+            "sources": [
+                {"serviceAccountToken": {"path": "token", "expirationSeconds": 3600}},
+                {"configMap": {"name": "kube-root-ca.crt", "items": [{"key": "ca.crt", "path": "ca.crt"}]}},
+                {"downwardAPI": {"items": [{"path": "namespace", "fieldRef": {"fieldPath": "metadata.namespace"}}]}}
+            ]
+        }
+    }));
+    json!({
+        "name":"pre-backup",
+        "image":hook.image,
+        "command":hook.command,
+        "args":hook.args,
+        "volumeMounts":[origin],
+        "securityContext":{
+            "allowPrivilegeEscalation":false,
+            "capabilities":{"drop":["ALL"],"add":["DAC_READ_SEARCH"]}
+        }
+    })
+}
+
 fn worker_template(
     settings: &Settings,
     spec: &BackupPlanSpec,
@@ -203,7 +232,15 @@ fn worker_template(
             }
         }
     }));
-    let container = |step: &str, mounts: Vec<Value>, env: &[Value]| {
+    let hook = spec
+        .hooks
+        .pre_backup
+        .as_ref()
+        .filter(|_| op == Operation::Backup);
+    let container = |step: &str, mut mounts: Vec<Value>, env: &[Value]| {
+        if hook.is_some() {
+            mounts.push(json!({"name":"worker-api","mountPath":"/var/run/secrets/kubernetes.io/serviceaccount","readOnly":true}));
+        }
         let mut capabilities = vec!["DAC_READ_SEARCH"];
         // Staged data keeps source ownership and may contain read-only directories.
         if spec.strategy.staging.is_some() && matches!(step, "backup" | "copy") {
@@ -259,10 +296,13 @@ fn worker_template(
             stage_mounts.push(stage.clone());
             mounts.push(stage);
         } else {
-            mounts.push(origin);
+            mounts.push(origin.clone());
         }
         inputs.extend(stage_mounts.clone());
         init.push(container("validate", inputs, &env));
+        if let Some(hook) = hook {
+            init.push(pre_backup_container(hook, &origin, &mut volumes));
+        }
         if spec.strategy.staging.is_some() {
             init.push(container("copy", stage_mounts, base_env));
         }
@@ -275,6 +315,7 @@ fn worker_template(
         "spec": {
             "affinity":affinity,
             "serviceAccountName": crate::access::WORKER,
+            "automountServiceAccountToken":hook.map(|_| false),
             "restartPolicy": "Never",
             "securityContext": {"seccompProfile": {"type": "RuntimeDefault"}},
             "initContainers": init,

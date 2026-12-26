@@ -35,7 +35,7 @@ Check a directory of static sites before uploading. The root needs a nonempty ho
     └── assets/
 ```
 
-[Validation](../reference/sources.md#reject-a-bad-source-early) checks the source. The backup includes the entire directory, even files outside these patterns.
+[The pre-backup hook](../reference/sources.md#reject-a-bad-source-early) checks the source. The backup includes the entire directory, even files outside these patterns.
 
 ### [Maintenance](advanced/maintenance/backup.yaml)
 

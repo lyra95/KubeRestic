@@ -3,7 +3,7 @@ pub mod restic;
 mod storage;
 
 use crate::api::{BackupPlan, Operation, Phase};
-use crate::source::validation::validate;
+use crate::source::validation::source_size;
 use anyhow::{Context, Result, bail, ensure};
 use kube::{Api, Client, ResourceExt};
 use restic::{forget_args, restic_args};
@@ -141,7 +141,7 @@ pub async fn run(step: &str) -> Result<i32> {
             .await
             .context("repository preflight exceeded two minutes")??;
             storage::check_mounts(&plan.spec)?;
-            let size = validate(source, &plan.spec.validation)?;
+            let size = source_size(source)?;
             if plan.spec.strategy.staging.is_some() {
                 plan.spec.strategy.check_staging_limit(size)?;
                 check_space(size).await?;
@@ -159,7 +159,6 @@ pub async fn run(step: &str) -> Result<i32> {
                     .status()
                     .await?;
                 ensure!(copied.success(), "copy failed");
-                validate(Path::new(&snapshot), &plan.spec.validation)?;
                 Ok::<(), anyhow::Error>(())
             })
             .await?;

@@ -19,9 +19,10 @@ spec:
       volume:
         emptyDir:
           sizeLimit: 10Gi
-  validation:
-    nonEmptyFiles:
-      - PG_VERSION
+  hooks:
+    preBackup:
+      image: busybox:1.38.0
+      command: ["test", "-s", "/source/PG_VERSION"]
   repository:
     rclone:
       remote: offsite

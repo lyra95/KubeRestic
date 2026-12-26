@@ -105,6 +105,44 @@ fn overdue(job: &Job, now: Timestamp, limit: Duration) -> bool {
 }
 
 impl ContextData {
+    // Only delete scheduled Jobs whose live ownership chain leads back to this plan.
+    pub(super) async fn cancel_hook(&self, plan: &BackupPlan, pod: &Pod) -> Result<()> {
+        let Some(owner) = pod
+            .owner_references()
+            .iter()
+            .find(|o| o.controller == Some(true) && o.kind == "Job")
+        else {
+            return Ok(());
+        };
+        let ns = plan.namespace().context("missing namespace")?;
+        let uid = plan.uid().context("missing plan UID")?;
+        let jobs = Api::<Job>::namespaced(self.client.clone(), &ns);
+        let Some(job) = jobs.get_opt(&owner.name).await? else {
+            return Ok(());
+        };
+        let schedules = Api::<CronJob>::namespaced(self.client.clone(), &ns)
+            .list(&kube::api::ListParams::default().labels(&format!("{OWNER}={uid}")))
+            .await?;
+        if schedules
+            .items
+            .iter()
+            .any(|schedule| managed(&job, schedule, &owner.uid, &uid))
+        {
+            jobs.delete(
+                &owner.name,
+                &DeleteParams {
+                    preconditions: Some(Preconditions {
+                        uid: Some(owner.uid.clone()),
+                        resource_version: job.resource_version(),
+                    }),
+                    ..DeleteParams::foreground()
+                },
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
     // Follow live CronJob references in both directions. Labels alone never authorize deletion.
     pub(super) async fn check_starts(
         &self,

@@ -9,18 +9,20 @@ spec:
     hostPath:
       path: /srv/apps/nginx/sites
       nodeName: worker-1
-  validation:
-    nonEmptyFiles:
-      - index.html
-    directories:
-      - images
-    anyFiles:
-      - "images/**/*.jpg"
-      - "images/**/*.png"
-    collections:
-      - file: "*/index.html"
-        siblingDirectories:
-          - assets
+  hooks:
+    preBackup:
+      image: busybox:1.38.0
+      timeout: 1m
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          cd /source
+          test -s index.html
+          test -n "$(find images -type f \( -iname '*.jpg' -o -iname '*.png' \) -size +0c -print)"
+          for page in */index.html; do
+            test -s "$page"
+            test -d "${page%/*}/assets"
+          done
   repository:
     hostPath:
       path: /srv/backups/nginx/sites

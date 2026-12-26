@@ -43,6 +43,32 @@ spec:
                 required:
                 - schedule
                 type: object
+              hooks:
+                default:
+                  preBackup: null
+                properties:
+                  preBackup:
+                    nullable: true
+                    properties:
+                      args:
+                        default: []
+                        items:
+                          type: string
+                        type: array
+                      command:
+                        items:
+                          type: string
+                        type: array
+                      image:
+                        type: string
+                      timeout:
+                        nullable: true
+                        type: string
+                    required:
+                    - command
+                    - image
+                    type: object
+                type: object
               prune:
                 nullable: true
                 properties:
@@ -526,44 +552,6 @@ spec:
                 type: boolean
               timeZone:
                 type: string
-              validation:
-                default:
-                  anyFiles: []
-                  collections: []
-                  directories: []
-                  nonEmptyFiles: []
-                properties:
-                  anyFiles:
-                    default: []
-                    items:
-                      type: string
-                    type: array
-                  collections:
-                    default: []
-                    items:
-                      properties:
-                        file:
-                          type: string
-                        siblingDirectories:
-                          items:
-                            type: string
-                          type: array
-                      required:
-                      - file
-                      - siblingDirectories
-                      type: object
-                    type: array
-                  directories:
-                    default: []
-                    items:
-                      type: string
-                    type: array
-                  nonEmptyFiles:
-                    default: []
-                    items:
-                      type: string
-                    type: array
-                type: object
             required:
             - repository
             - schedule

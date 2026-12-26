@@ -41,7 +41,7 @@ fn example_cronjobs() -> Vec<(Operation, Value)> {
                 let init =
                     &job["spec"]["jobTemplate"]["spec"]["template"]["spec"]["initContainers"];
                 assert_eq!(
-                    init[1]["name"] == "copy",
+                    init.as_array().unwrap().last().unwrap()["name"] == "copy",
                     p.spec.strategy.staging.is_some(),
                     "{name}"
                 );
@@ -77,14 +77,31 @@ fn examples_generate_valid_active_cronjobs() {
         let pod = &job["spec"]["jobTemplate"]["spec"]["template"]["spec"];
         assert_eq!(pod["restartPolicy"], "Never");
         assert!(!pod.to_string().contains("telegram"));
-        if op == Operation::Backup && pod["initContainers"][1]["name"] == "copy" {
+        let init = pod["initContainers"].as_array().unwrap();
+        let hook = init.iter().find(|c| c["name"] == "pre-backup");
+        if let Some(hook) = hook {
+            assert_eq!(op, Operation::Backup);
+            assert_eq!(init[0]["name"], "validate");
+            assert_eq!(init[1], *hook);
             assert_eq!(
-                pod["initContainers"][1]["volumeMounts"][0]["readOnly"],
-                true
+                hook["volumeMounts"],
+                json!([{"name":"source","mountPath":"/source","readOnly":true}])
             );
+            assert_eq!(pod["automountServiceAccountToken"], false);
+            assert!(hook.get("env").is_none());
+            for worker in init
+                .iter()
+                .chain(pod["containers"].as_array().unwrap())
+                .filter(|c| c["name"] != "pre-backup")
+            {
+                assert!(worker["volumeMounts"].to_string().contains("worker-api"));
+            }
+        }
+        if op == Operation::Backup && init.last().unwrap()["name"] == "copy" {
+            assert_eq!(init.last().unwrap()["volumeMounts"][0]["readOnly"], true);
             assert!(!pod["containers"][0].to_string().contains("/source"));
         } else if op == Operation::Backup {
-            assert_eq!(pod["initContainers"].as_array().unwrap().len(), 1);
+            assert_eq!(init.len(), 1 + usize::from(hook.is_some()));
             assert!(pod["containers"][0].to_string().contains("/source"));
         } else {
             assert_eq!(pod["initContainers"], json!([]));

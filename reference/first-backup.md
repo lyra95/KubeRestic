@@ -92,9 +92,10 @@ spec:
     hostPath:
       path: /srv/apps/demo/data
       nodeName: worker-1
-  validation:
-    nonEmptyFiles:
-      - note.txt
+  hooks:
+    preBackup:
+      image: busybox:1.38.0
+      command: ["test", "-s", "/source/note.txt"]
   repository:
     hostPath:
       path: /srv/backups/demo/archive

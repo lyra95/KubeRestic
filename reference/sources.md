@@ -86,33 +86,26 @@ ephemeral:
           storage: 100Gi
 ```
 
-Staging must be writable. The operator rejects the same claim or overlapping host paths for source and staging. Kubernetes mounts a separate `<plan UID>/<worker Pod UID>` subdirectory for each run. Set a positive `emptyDir.sizeLimit` or omit the limit. Before shutdown the worker compares the sum of file lengths with the limit and available filesystem space. Sparse files and hard links can make this estimate larger than the copy. The worker then copies with `cp -a`, validates the result and removes the staged data on normal exit. Allow space for filesystem overhead and quotas. Inspect persistent staging for empty directories and leftovers after crashes. Never reuse an active run's directory.
+Staging must be writable. The operator rejects the same claim or overlapping host paths for source and staging. Kubernetes mounts a separate `<plan UID>/<worker Pod UID>` subdirectory for each run. Set a positive `emptyDir.sizeLimit` or omit the limit. Before shutdown the worker compares the sum of file lengths with the limit and available filesystem space. Sparse files and hard links can make this estimate larger than the copy. The worker then copies with `cp -a`, checks the exit status and removes the staged data on normal exit. Allow space for filesystem overhead and quotas. Inspect persistent staging for empty directories and leftovers after crashes. Never reuse an active run's directory.
 
 ## Reject a bad source early
 
-Validation paths are relative to the volume root. Admission checks glob syntax and requires each sibling directory to be a single name. The worker checks the actual files before scale-down. The worker always rejects an empty directory. Entries in these lists are checks, not filters on what gets backed up.
+The worker rejects an empty source and checks staging capacity before shutdown. Migrate any previous `spec.validation` rules to `spec.hooks.preBackup` before upgrading the CRD. The old fields are no longer supported.
 
 ```yaml
-validation:
-  nonEmptyFiles:
-    - index.html
-  directories:
-    - images
-  anyFiles:
-    - "images/**/*.jpg"
-    - "images/**/*.png"
+hooks:
+  preBackup:
+    image: busybox:1.38.0
+    command: ["/bin/sh", "-ec"]
+    args:
+      - |
+        test -s /source/index.html
+        test -d /source/images
+    timeout: 1m
 ```
 
-Each `nonEmptyFiles` pattern needs a nonempty file and each `directories` pattern needs a directory. One nonempty file matching any `anyFiles` pattern is enough. Only `anyFiles` ignores case. A single `*` stays within one directory level. Use `**` for a recursive match.
+The backup Pod runs `pre-backup` as an optional init container after repository and source checks. The application keeps running until the hook exits successfully. A nonzero exit fails the backup before scale-down. Inspect the container with `kubectl logs POD -c pre-backup`. The hook checks the live volume once. It does not filter files, check the staged copy or run during maintenance.
 
-For a static website, require an assets directory beside **every** matching page one level below the root.
+Use a trusted image with the tools required by your command. The hook receives only the read-only `/source` mount. The worker API token, repository credentials and staging directory are kept out of the hook. It still has network access and can read source data. Restrict who can write plans and keep secrets out of commands and logs.
 
-```yaml
-validation:
-  collections:
-    - file: "*/index.html"
-      siblingDirectories:
-        - assets
-```
-
-This check fails if no collection matches, a collection is empty, or any matching page lacks its own `assets` directory. The validator does not follow symlinks during traversal.
+The controller measures `timeout` from the end of validation, including image pull time. The default is one minute. Use a duration from 1s through 24h. At the deadline the controller refuses scale-down and requests deletion of the scheduled Job. Reconciliation and termination can take longer. Manually created Jobs without a CronJob owner reference require manual cleanup if a hook hangs.
