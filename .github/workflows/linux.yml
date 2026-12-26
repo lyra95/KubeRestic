@@ -16,21 +16,22 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@v32
-      - name: Resolve development shell
+      - name: Check the flake and prepare stable Rust
+        id: rust
         run: |
-          nix flake lock
-          cat flake.lock
-          nix flake check
-          nix develop -c bash -ec 'type -a cargo treefmt kind kubectl restic kubeconform; rustup update stable --no-self-update; docker version'
+          nix flake check --no-update-lock-file
+          nix develop -c rustup update stable --no-self-update
+          version=$(nix develop -c rustc --version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target/debug
-          key: linux-${{ hashFiles('flake.lock', 'Cargo.lock', 'rust-toolchain.toml') }}
+          key: linux-${{ steps.rust.outputs.version }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'rust-toolchain.toml') }}
       - name: Build and run Linux checks
         run: >-
           nix develop -c make -j4 -k --output-sync=target
-          --eval="lint test-rust: build"
+          --eval="lint test-rust test-envtest: build"
           fmt-check lint audit book test
