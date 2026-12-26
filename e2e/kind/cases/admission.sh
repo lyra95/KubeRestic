@@ -22,6 +22,8 @@ expect_denial() {
     grep -F "$reason" "$tmp/denial"
 }
 
+expect_denial '{"spec":{"jobTimeoutSeconds":0}}' 'spec.jobTimeoutSeconds'
+expect_denial '{"spec":{"jobTimeoutSeconds":4294967296}}' 'spec.jobTimeoutSeconds'
 expect_denial '{"spec":{"check":{"schedule":"99 0 * * *"}}}' 'check dry run failed'
 expect_denial '{"spec":{"hooks":{"preBackup":{"command":[]}}}}' 'missing preBackup command'
 expect_denial '{"spec":{"strategy":{"staging":{"volume":{"emptyDir":{"sizeLimit":"0"}}}}}}' 'sizeLimit must be positive'

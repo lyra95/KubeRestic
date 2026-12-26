@@ -3,6 +3,36 @@ use kube::ResourceExt;
 use serde_json::json;
 
 #[tokio::test]
+async fn invalid_job_timeout_leaves_the_plan_and_schedules_unchanged() {
+    let fixture = Fixture::start().await;
+    for seconds in [-1_i64, 0, i64::from(u32::MAX) + 1] {
+        let error = fixture
+            .patch(json!({"spec":{"jobTimeoutSeconds":seconds}}))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&error, kube::Error::Api(e) if e.code == 422 && e.message.contains("jobTimeoutSeconds")),
+            "{error}"
+        );
+        let current = fixture.plans.get(crate::fixture::NAME).await.unwrap();
+        assert_eq!(
+            current.metadata.generation,
+            fixture.created.metadata.generation
+        );
+        assert!(current.spec.job_timeout_seconds.is_none());
+        assert!(fixture.schedules().await.is_empty());
+    }
+
+    for seconds in [1, u32::MAX] {
+        let plan = fixture
+            .patch(json!({"spec":{"jobTimeoutSeconds":seconds}}))
+            .await
+            .unwrap();
+        assert_eq!(plan.spec.job_timeout_seconds.unwrap().get(), seconds);
+    }
+}
+
+#[tokio::test]
 async fn crd_rejects_prune_percent_above_100() {
     let fixture = Fixture::start().await;
     let invalid = json!({"spec":{"prune":{"maxUnusedPercent":101}}});

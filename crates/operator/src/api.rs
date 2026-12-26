@@ -27,6 +27,7 @@ pub struct BackupPlanSpec {
     pub suspend: bool,
     pub schedule: String,
     pub time_zone: String,
+    #[schemars(with = "Option<i64>", range(min = 1, max = u32::MAX))]
     pub job_timeout_seconds: Option<std::num::NonZeroU32>,
     pub source: Source,
     #[serde(default)]
