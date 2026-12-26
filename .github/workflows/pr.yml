@@ -1,8 +1,6 @@
 name: Pull request checks
 
-on:
-  push:
-    branches: [ci/pull-request]
+on: [pull_request]
 
 permissions:
   contents: read
@@ -14,7 +12,7 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 60
     env:
       CARGO_INSTALL_ROOT: ${{ github.workspace }}\target\tools
     steps:
@@ -64,36 +62,9 @@ jobs:
       - name: Install developer tools
         run: make setup
 
-      - name: Warm shared downloads
-        run: |
-          cargo fetch --locked --target x86_64-pc-windows-msvc
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          make fmt-check lint-shell audit book
-
-      - name: Compare build schedules
-        run: |
-          $schedules = @{
-            parallel = ''
-            first = "lint: build`ntest-rust: build"
-            serial = "lint: build`ntest-rust: lint"
-          }
-          $rules = Join-Path $env:RUNNER_TEMP 'schedule.mk'
-          foreach ($pass in 'cold','warm','repeat') {
-            $order = if ($pass -eq 'warm') { 'serial','first','parallel' } else { 'parallel','first','serial' }
-            foreach ($mode in $order) {
-              $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP $mode
-              $schedules[$mode] | Set-Content $rules
-              $log = Join-Path $env:RUNNER_TEMP "$mode-$pass.log"
-              Write-Host "::group::$mode $pass"
-              $timer = [Diagnostics.Stopwatch]::StartNew()
-              make -f Makefile -f $rules -j4 -k --output-sync=target fmt-check lint audit book test-rust build 2>&1 | Tee-Object -FilePath $log
-              $code = $LASTEXITCODE
-              $timer.Stop()
-              Write-Host "::endgroup::"
-              if ($code) { exit $code }
-              $locks = @(Select-String -Path $log -Pattern 'Blocking waiting for file lock on build directory').Count
-              $result = "BENCH $mode $pass $($timer.Elapsed.TotalSeconds.ToString('F2')) seconds, $locks build lock waits"
-              Write-Host $result
-              $result >> $env:GITHUB_STEP_SUMMARY
-            }
-          }
+      - name: Build and run Windows checks
+        # Let Clippy and tests reuse the build while independent checks run in parallel.
+        run: >-
+          make -j4 -k --output-sync=target
+          --eval="lint test-rust: build"
+          fmt-check lint audit book test-rust
