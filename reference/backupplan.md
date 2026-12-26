@@ -18,6 +18,7 @@ All paths below are relative to `spec`.
 | Field                                                      | Meaning                                                                                                           |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `suspend`                                                  | Defaults to `false`. Set to `true` to pause backups and maintenance.                                              |
+| `jobTimeoutSeconds`                                        | Positive integer. Each backup, prune and check Job defaults to a 24-hour limit (86400 seconds).                   |
 | `strategy.quiesce.scaleDown`                               | Requires kind (Deployment or StatefulSet), name, and maxDowntime (1s through 24h).                                |
 | `strategy.staging`                                         | Requires method Copy. Optional volume selects emptyDir (default), hostPath, persistentVolumeClaim or ephemeral.   |
 | `repository.passwordSecretRef`                             | A Secret `name` and `key` in the plan namespace. Omit for the [shared password](repositories.md).                 |

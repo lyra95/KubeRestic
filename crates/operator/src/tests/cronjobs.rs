@@ -53,6 +53,25 @@ fn example_cronjobs() -> Vec<(Operation, Value)> {
 }
 
 #[test]
+fn job_timeout_applies_to_backup_and_maintenance() {
+    let mut plan = example("advanced/maintenance");
+    plan.spec.job_timeout_seconds = std::num::NonZeroU32::new(7200);
+    let source = crate::source::Resolved {
+        uid: "hostpath".into(),
+        workload: None,
+    };
+    for (_, job) in crate::controller::jobs::schedules(&settings(), &plan, &source).unwrap() {
+        assert_eq!(
+            job["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"],
+            7200
+        );
+    }
+    let mut invalid = json!(plan);
+    invalid["spec"]["jobTimeoutSeconds"] = json!(0);
+    assert!(serde_json::from_value::<BackupPlan>(invalid).is_err());
+}
+
+#[test]
 #[ignore = "requires kubeconform on PATH"]
 fn cronjob_schemas() {
     let dir = tempdir().unwrap();
@@ -74,6 +93,10 @@ fn examples_generate_valid_active_cronjobs() {
         assert!(typed.name_any().len() <= 52);
         assert_eq!(job["spec"]["timeZone"], "Etc/UTC");
         assert_eq!(job["spec"]["suspend"], false);
+        assert_eq!(
+            job["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"],
+            86_400
+        );
         let pod = &job["spec"]["jobTemplate"]["spec"]["template"]["spec"];
         assert_eq!(pod["restartPolicy"], "Never");
         assert!(!pod.to_string().contains("telegram"));

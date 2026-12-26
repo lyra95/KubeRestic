@@ -27,6 +27,7 @@ pub struct BackupPlanSpec {
     pub suspend: bool,
     pub schedule: String,
     pub time_zone: String,
+    pub job_timeout_seconds: Option<std::num::NonZeroU32>,
     pub source: Source,
     #[serde(default)]
     pub strategy: Strategy,

@@ -13,6 +13,10 @@ kubectl -n demo get cronjobs,jobs,pods -l "kuberestic.io/plan-uid=$plan_uid"
 
 Each CronJob is named `kuberestic-<plan-uid>-<operation>`. The name omits the hyphens within the UID to fit the 52-character limit. The label keeps the original UID. The operation is `backup`, `prune`, or `check`. A plan always has a backup schedule when valid. Maintenance schedules exist only when the corresponding blocks are present.
 
+## Limit Job duration
+
+Set `spec.jobTimeoutSeconds` to override the 24-hour default. Kubernetes applies `activeDeadlineSeconds` to each new Job, including startup, validation, copying, upload and retention. Allow enough time for a full repository check. On expiry Kubernetes terminates the worker and marks the Job failed. The controller still recovers any owned stop. The separate `maxDowntime` limit covers the workload interruption.
+
 ## Run a Job now
 
 Use an enabled plan. Choose the operation and give the Job a unique name.

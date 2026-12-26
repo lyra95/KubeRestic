@@ -113,7 +113,11 @@ pub fn cronjob(
             "startingDeadlineSeconds": 300,
             "jobTemplate": {
                 "metadata": {"labels": labels},
-                "spec": {"backoffLimit": 0, "template": template}
+                "spec": {
+                    "backoffLimit": 0,
+                    "activeDeadlineSeconds": spec.job_timeout_seconds.map_or(86_400, std::num::NonZeroU32::get),
+                    "template": template
+                }
             }
         }
     });

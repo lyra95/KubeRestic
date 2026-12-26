@@ -69,6 +69,11 @@ spec:
                     - image
                     type: object
                 type: object
+              jobTimeoutSeconds:
+                format: uint32
+                minimum: 1.0
+                nullable: true
+                type: integer
               prune:
                 nullable: true
                 properties:
