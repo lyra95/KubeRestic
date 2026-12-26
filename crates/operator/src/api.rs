@@ -334,6 +334,7 @@ pub struct Run {
     pub deadline: Option<i64>,
     pub aborted: bool,
     pub restore_alerted: bool,
+    pub next_restore_alert: Option<i64>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, JsonSchema, PartialEq, Eq)]

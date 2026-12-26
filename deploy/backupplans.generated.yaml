@@ -575,6 +575,10 @@ spec:
                     format: int64
                     nullable: true
                     type: integer
+                  nextRestoreAlert:
+                    format: int64
+                    nullable: true
+                    type: integer
                   operation:
                     enum:
                     - backup

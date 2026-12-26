@@ -138,6 +138,10 @@ impl Model for RecoveryModel {
         match event {
             Event::Reconcile | Event::CrashAfterScale => {
                 self.0.block_on(c.reconcile());
+                // Reminder timing is covered separately. Keep the model free of wall-clock values.
+                if c.plan["status"]["active"]["nextRestoreAlert"].is_number() {
+                    c.plan["status"]["active"]["nextRestoreAlert"] = json!(i64::MAX);
+                }
                 // The previous replica still exists when the scale-down patch commits.
                 if s.cluster.app["spec"]["replicas"] == 1 && c.app["spec"]["replicas"] == 0 {
                     c.add_app_pod();

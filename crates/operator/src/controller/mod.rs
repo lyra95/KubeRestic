@@ -111,7 +111,7 @@ fn mark_invalid(status: &mut PlanStatus, error: &anyhow::Error) -> Option<Event>
 }
 
 fn needs_restore_alert(run: &Run, outcome: &Result<Phase>, now: i64) -> bool {
-    !run.restore_alerted
+    (!run.restore_alerted || run.next_restore_alert.is_none_or(|at| now >= at))
         && (outcome.is_err()
             || (run.deadline.is_some_and(|d| now >= d) && !matches!(outcome, Ok(Phase::Running))))
 }
@@ -350,6 +350,7 @@ impl ContextData {
                 deadline: None,
                 aborted: false,
                 restore_alerted: false,
+                next_restore_alert: None,
             });
             s.phase = Phase::Pending;
             s.message = scheduling::blocker(pod).unwrap_or_default();
@@ -500,6 +501,7 @@ impl ContextData {
                 if needs_restore_alert(&run, &outcome, now) {
                     restore_alert = true;
                     run.restore_alerted = true;
+                    run.next_restore_alert = Some(now + 1800);
                 }
                 match outcome {
                     Ok(phase) => phase,
@@ -666,7 +668,7 @@ mod tests {
     }
 
     #[test]
-    fn report_a_restore_error_or_missed_deadline_once() {
+    fn repeat_unresolved_restore_alerts_after_thirty_minutes() {
         let mut run = run();
         let error = Err(anyhow::anyhow!("patch failed"));
         assert!(needs_restore_alert(&run, &error, 299));
@@ -674,7 +676,10 @@ mod tests {
         assert!(needs_restore_alert(&run, &Ok(Phase::Restoring), 300));
         assert!(!needs_restore_alert(&run, &Ok(Phase::Running), 300));
         run.restore_alerted = true;
-        assert!(!needs_restore_alert(&run, &error, 301));
+        run.next_restore_alert = Some(2100);
+        assert!(!needs_restore_alert(&run, &error, 2099));
+        assert!(needs_restore_alert(&run, &Ok(Phase::Restoring), 2100));
+        assert!(!needs_restore_alert(&run, &Ok(Phase::Running), 2100));
     }
 
     #[test]

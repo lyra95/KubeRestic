@@ -41,5 +41,6 @@ pub(crate) fn run() -> crate::api::Run {
         deadline: Some(300),
         aborted: false,
         restore_alerted: false,
+        next_restore_alert: None,
     }
 }
