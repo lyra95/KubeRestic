@@ -1,0 +1,78 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+properties:
+  resources:
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: VsBuildTools
+      settings:
+        id: Microsoft.VisualStudio.2022.BuildTools
+        source: winget
+
+    - resource: Microsoft.VisualStudio.DSC/VSComponents
+      id: VcTools
+      dependsOn: [VsBuildTools]
+      directives:
+        securityContext: elevated
+      settings:
+        productId: Microsoft.VisualStudio.Product.BuildTools
+        channelId: VisualStudio.17.Release
+        components:
+          - Microsoft.VisualStudio.Workload.VCTools
+          - Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+          - Microsoft.VisualStudio.Component.VC.CMake.Project
+          - Microsoft.VisualStudio.Component.Windows11SDK.26100
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: Rustup
+      settings:
+        id: Rustlang.Rustup
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: Go
+      settings:
+        id: GoLang.Go
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: Node
+      settings:
+        id: OpenJS.NodeJS.LTS
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: Restic
+      settings:
+        id: restic.restic
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: Kubeconform
+      settings:
+        id: YannHamon.kubeconform
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: Kubectl
+      settings:
+        id: Kubernetes.kubectl
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: Kind
+      settings:
+        id: Kubernetes.kind
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: PodmanCli
+      settings:
+        id: Podman.CLI
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: MdBook
+      settings:
+        id: Rustlang.mdBook
+        source: winget
+
+  configurationVersion: 0.2.0

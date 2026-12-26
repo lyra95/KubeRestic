@@ -1,10 +1,18 @@
-.PHONY: check build crd crd-check fmt fmt-check lint lint-shell audit serve-model book serve
+.PHONY: check setup build crd crd-check fmt fmt-check lint lint-shell audit serve-model book serve
 .PHONY: test test-rust test-fast test-operator test-restic test-kubeconform test-mock test-model test-envtest
 .PHONY: test-kind test-kind-admission test-kind-backup-restore test-kind-credentials test-kind-worker-start test-kind-tls
 
 BASH ?= bash
 
 check: fmt-check lint test-fast
+
+.PHONY: setup-treefmt
+setup: setup-treefmt
+	cargo install --locked cargo-shear cargo-deny typos-cli
+
+# Switch to go run once a release includes numtide/treefmt#756.
+setup-treefmt:
+	node scripts/install-treefmt.mjs
 
 build:
 	cargo build --locked -p kuberestic
@@ -28,7 +36,7 @@ lint: lint-shell
 	typos
 
 lint-shell:
-	shellcheck --external-sources --check-sourced e2e/kind/run.sh
+	npx --yes shellcheck@latest --external-sources --check-sourced e2e/kind/run.sh
 
 audit:
 	cargo deny --locked check

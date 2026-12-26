@@ -1,6 +1,33 @@
 # Build and test locally
 
-The controller, worker, and CRD generator share one Rust binary. The repository uses Rust 2024, with the minimum version declared in `Cargo.toml`. Use a recent stable toolchain with rustfmt and Clippy. On Windows with the MSVC toolchain, install the Visual Studio C++ Build Tools with CMake support and the Windows SDK.
+The controller, worker, and CRD generator share one Rust binary. The repository uses Rust 2024, with the minimum version declared in `Cargo.toml`. rustup reads [rust-toolchain.toml](../rust-toolchain.toml) to select stable Rust with rustfmt and Clippy. If your installed stable compiler is too old, run `rustup update stable`. On Windows with the MSVC toolchain, install the Visual Studio C++ Build Tools with CMake support and the Windows SDK.
+
+## Windows setup
+
+Start in a regular PowerShell session on x64 Windows with Git and GNU Make on PATH. If the Visual C++ x64 runtime is missing, install it first so the WinGet configuration processor can start.
+
+```powershell
+winget install --id Microsoft.VCRedist.2015+.x64 --exact --source winget --scope machine
+```
+
+Review [the WinGet configuration](../configuration.winget.yaml) and run it from the repository root. Allow elevation when Visual Studio Installer or a package installer requests it. The developer tools run in your user account.
+
+```powershell
+winget configure validate -f .\configuration.winget.yaml
+winget configure -f .\configuration.winget.yaml
+```
+
+Open a new PowerShell session so the updated PATH takes effect. From the repository root, verify that the active toolchain is `stable-x86_64-pc-windows-msvc` before running setup and the native tests.
+
+```powershell
+winget configure test -f .\configuration.winget.yaml
+rustup show active-toolchain
+make setup
+make check
+make test-rust
+```
+
+The configuration installs the Podman CLI, kind and kubectl on Windows. It does not create a VM or cluster. Run `make test-envtest` and `make test-kind` in Linux with the dependencies described below. Windows executables alone do not provide that environment.
 
 ## Workspace
 
@@ -30,29 +57,17 @@ Centralize paths in [paths.rs](../crates/test-support/src/paths.rs). Keep fixtur
 
 ## Format the repository
 
-Install treefmt v2, rustfmt, Prettier, Taplo, and shfmt on PATH. Run `make fmt` from the repository root to format files. Use `treefmt --no-cache` after changing formatter settings.
+Install rustfmt, Go, Git, GNU Make and Node.js with npx on PATH. Run `make setup` to install the development tools. If treefmt is missing from PATH, the target builds it from a temporary checkout of the default branch to work around [treefmt issue #716](https://github.com/numtide/treefmt/issues/716). Ensure the Go binary directory (`GOBIN`, or `GOPATH/bin` by default) is on PATH. Treefmt runs Prettier and Taplo through `npx` and shfmt through `go run`. These commands request the latest releases and may need network access even when cached. Run `make fmt` from the repository root to format files. Use `treefmt --no-cache` after changing formatter settings.
 
 Keep file routing in `treefmt.toml`. Configure Rust in `rustfmt.toml`, Markdown and YAML in
 `.prettierrc.yaml`, TOML in `taplo.toml`, and shell scripts in `.editorconfig`. Prettier skips the generated CRD and local files
 listed in `.prettierignore`.
 
-On Windows, build treefmt from the v2.6.0 source tag with Go if a binary is unavailable.
-Run these commands outside the project in PowerShell with the Go bin directory on PATH.
-
-```powershell
-git clone --depth 1 --branch v2.6.0 https://github.com/numtide/treefmt.git
-go -C treefmt install .
-rustup component add rustfmt
-npm install --global prettier@3.10.3 @taplo/cli@0.7.0
-winget install --exact --id mvdan.shfmt
-winget install --exact --id koalaman.shellcheck
-```
-
 ## Check a change
 
-Install GNU Make, cargo-shear, typos, ShellCheck, and cargo-deny. Run `make check` for formatting, linting, and `test-fast`. Run `make audit` separately to check dependency advisories, licenses, bans, and sources.
+Install GNU Make and run `make setup` to install cargo-shear, cargo-deny, and typos with Cargo. Run `make check` for formatting, linting, and `test-fast`. Run `make audit` separately to check dependency advisories, licenses, bans, and sources.
 
-Run `make lint-shell` for ShellCheck alone. It follows the scripts sourced by `e2e/kind/run.sh` so setup, cleanup, and both test cases share the same shell context. Add new standalone entry points to `lint-shell`.
+Run `make lint-shell` for ShellCheck alone. The Makefile runs the latest npm wrapper through `npx`. The wrapper downloads the latest ShellCheck binary from GitHub on first use. ShellCheck follows the scripts sourced by `e2e/kind/run.sh` so setup, cleanup and all test cases share the same shell context. Add new standalone entry points to `lint-shell`.
 
 Run **`make test`** for the full suite. It runs `test-rust`, `test-envtest`, and `test-kind` in order. Install Restic and kubeconform on PATH. Kubeconform may download Kubernetes 1.37 schemas. See [Test on kind](#test-on-kind) for the container and cluster tools.
 

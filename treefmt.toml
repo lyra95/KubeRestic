@@ -3,16 +3,16 @@ command = "rustfmt"
 includes = ["*.rs"]
 
 [formatter.prettier]
-command = "prettier"
-options = ["--write"]
+command = "npx"
+options = ["--yes", "prettier@latest", "--write"]
 includes = ["*.md", "*.yaml", "*.yml"]
 
 [formatter.taplo]
-command = "taplo"
-options = ["fmt"]
+command = "npx"
+options = ["--yes", "--package=@taplo/cli@latest", "taplo", "fmt"]
 includes = ["*.toml"]
 
 [formatter.shfmt]
-command = "shfmt"
-options = ["-w"]
+command = "go"
+options = ["run", "mvdan.cc/sh/v3/cmd/shfmt@latest", "-w"]
 includes = ["*.sh", "*.bash"]
