@@ -31,7 +31,7 @@ Add the keys `telegram-token` and `telegram-chat` to the `backup-credentials` Se
 
 If both keys are absent, delivery stays off. With events enabled, providing only one key prevents startup. An incomplete rotation after startup produces a delivery error. A message contains the namespace, plan name, and event, for example `demo/archive BackupWarning`.
 
-While recovery remains overdue, the controller repeats `RestoreFailed` at most once every 30 minutes. The next reminder time is persisted in the active run across controller restarts.
+While recovery remains overdue, the controller repeats `RestoreFailed` at most once every 30 minutes. The active run stores the next reminder time in `nextRestoreAlert` across controller restarts. An absent timestamp permits the first alert. Before upgrading from a CRD with `restoreAlerted`, finish active runs and update the CRD before starting the new controller.
 
 Worker failures include the Pod name and, when available, the failing container and exit code. Backup worker exit 90 identifies a successful snapshot followed by failed retention. Inspect the repository before retrying. Raw logs and termination messages stay out of Telegram. Notifications follow the status write to avoid duplicate alerts on write conflicts.
 

@@ -589,8 +589,6 @@ spec:
                     type: string
                   podUid:
                     type: string
-                  restoreAlerted:
-                    type: boolean
                   result:
                     enum:
                     - Pending
@@ -631,7 +629,6 @@ spec:
                 - operation
                 - pod
                 - podUid
-                - restoreAlerted
                 - staged
                 type: object
               completedPodUids:

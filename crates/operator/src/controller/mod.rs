@@ -111,7 +111,7 @@ fn mark_invalid(status: &mut PlanStatus, error: &anyhow::Error) -> Option<Event>
 }
 
 fn needs_restore_alert(run: &Run, outcome: &Result<Phase>, now: i64) -> bool {
-    (!run.restore_alerted || run.next_restore_alert.is_none_or(|at| now >= at))
+    run.next_restore_alert.is_none_or(|at| now >= at)
         && (outcome.is_err()
             || (run.deadline.is_some_and(|d| now >= d) && !matches!(outcome, Ok(Phase::Running))))
 }
@@ -349,7 +349,6 @@ impl ContextData {
                 result: None,
                 deadline: None,
                 aborted: false,
-                restore_alerted: false,
                 next_restore_alert: None,
             });
             s.phase = Phase::Pending;
@@ -500,7 +499,6 @@ impl ContextData {
                     .await;
                 if needs_restore_alert(&run, &outcome, now) {
                     restore_alert = true;
-                    run.restore_alerted = true;
                     run.next_restore_alert = Some(now + 1800);
                 }
                 match outcome {
@@ -674,8 +672,8 @@ mod tests {
         assert!(!needs_restore_alert(&run, &Ok(Phase::Restoring), 299));
         assert!(needs_restore_alert(&run, &Ok(Phase::Restoring), 300));
         assert!(!needs_restore_alert(&run, &Ok(Phase::Running), 300));
-        run.restore_alerted = true;
         run.next_restore_alert = Some(2100);
+        let run: Run = serde_json::from_value(json!(run)).unwrap();
         assert!(!needs_restore_alert(&run, &error, 2099));
         assert!(needs_restore_alert(&run, &Ok(Phase::Restoring), 2100));
         assert!(!needs_restore_alert(&run, &Ok(Phase::Running), 2100));
