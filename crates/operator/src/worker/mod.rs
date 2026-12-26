@@ -15,6 +15,12 @@ use tokio::{
 
 pub const RETENTION_FAILED: i32 = 90;
 
+fn check_retention(result: Result<i32>) -> Result<()> {
+    let code = result.context("could not execute restic forget")?;
+    ensure!(code == 0, "restic forget exited with code {code}");
+    Ok(())
+}
+
 struct Gate {
     api: Api<BackupPlan>,
     name: String,
@@ -192,9 +198,10 @@ pub async fn run(step: &str) -> Result<i32> {
                 if op == Operation::Backup
                     && result == 0
                     && let Some(retention) = &plan.spec.retention
-                    && !matches!(restic::run(forget_args(retention, &tag)?).await, Ok(0))
+                    && let Err(error) =
+                        check_retention(restic::run(forget_args(retention, &tag)?).await)
                 {
-                    eprintln!("snapshot created but retention failed");
+                    eprintln!("snapshot created but retention failed: {error:#}");
                     return Ok(RETENTION_FAILED);
                 }
                 Ok(result)
@@ -206,5 +213,21 @@ pub async fn run(step: &str) -> Result<i32> {
             }
         }
         _ => bail!("unknown worker step"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_retention;
+
+    #[test]
+    fn retention_distinguishes_execution_errors_from_exit_codes() {
+        check_retention(Ok(0)).unwrap();
+        let exit = check_retention(Ok(11)).unwrap_err();
+        assert_eq!(exit.to_string(), "restic forget exited with code 11");
+        let cause = std::io::Error::from(std::io::ErrorKind::NotFound);
+        let error = check_retention(Err(cause.into())).unwrap_err();
+        assert_eq!(error.to_string(), "could not execute restic forget");
+        assert!(error.is::<std::io::Error>());
     }
 }
