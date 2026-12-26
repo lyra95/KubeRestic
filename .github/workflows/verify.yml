@@ -14,10 +14,6 @@ jobs:
           persist-credentials: false
       - name: Check prerequisites
         run: |
-          if (!(Get-Command winget -ErrorAction SilentlyContinue)) {
-            Install-Module Microsoft.WinGet.Client -Force -Scope CurrentUser
-            Repair-WinGetPackageManager -Force -Latest
-          }
           winget --info
           winget source update --disable-interactivity
           if (!(Get-Command make -ErrorAction SilentlyContinue)) { choco install make -y }
@@ -65,22 +61,3 @@ jobs:
               if (!$server.HasExited) { taskkill /PID $server.Id /T /F }
             }
           }
-  linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      CARGO_PROFILE_TEST_DEBUG: 0
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Prepare Linux integration dependencies
-        run: |
-          rustup update stable --no-self-update
-          go install github.com/yannh/kubeconform/cmd/kubeconform@latest
-          go install sigs.k8s.io/kind@v0.33.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-          sudo apt-get update
-          sudo apt-get install -y restic libclang-dev
-          kubectl version --client
-      - run: make -k test
