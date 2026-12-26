@@ -234,7 +234,6 @@ pub async fn resolve(client: &Client, settings: &Settings, p: &BackupPlan) -> Re
     settings.check(p)?;
     let ns = p.namespace().context("missing plan namespace")?;
     let spec = &p.spec;
-    crate::access::check_worker(client, &ns, p, settings).await?;
     if let Some(node_name) = spec.worker_node() {
         let nodes = Api::<k8s_openapi::api::core::v1::Node>::all(client.clone());
         let node = nodes

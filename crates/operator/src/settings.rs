@@ -3,6 +3,8 @@ use anyhow::{Context, Result, bail, ensure};
 use kube::ResourceExt;
 
 pub struct Settings {
+    pub managed_namespaces: std::collections::BTreeSet<String>,
+    pub rollback_namespaces: std::collections::BTreeSet<String>,
     pub namespace: String,
     pub image: String,
     pub local_root: String,
@@ -50,6 +52,25 @@ impl Settings {
         ensure!(
             valid_name(&self.namespace) && !self.namespace.contains('.'),
             "invalid POD_NAMESPACE"
+        );
+        for (key, namespaces) in [
+            ("MANAGED_WORKER_NAMESPACES", &self.managed_namespaces),
+            ("ROLLBACK_WORKER_NAMESPACES", &self.rollback_namespaces),
+        ] {
+            for ns in namespaces {
+                ensure!(
+                    valid_name(ns)
+                        && !ns.contains('.')
+                        && !ns.starts_with("kube-")
+                        && ns != &self.namespace,
+                    "invalid namespace in {key}: {ns}"
+                );
+            }
+        }
+        ensure!(
+            self.managed_namespaces
+                .is_disjoint(&self.rollback_namespaces),
+            "MANAGED_WORKER_NAMESPACES overlaps ROLLBACK_WORKER_NAMESPACES"
         );
         docker_image_reference::Reference::from_str(&self.image).context("invalid WORKER_IMAGE")?;
         ensure!(

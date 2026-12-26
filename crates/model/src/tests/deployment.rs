@@ -2,6 +2,25 @@ use crate::cluster::Cluster;
 use serde_json::json;
 
 #[tokio::test]
+async fn stale_worker_account_cannot_start_or_stop_a_workload() {
+    let mut state = Cluster::new();
+    state.reconcile().await;
+    state.reconcile().await;
+    state.start_worker();
+    state.worker["spec"]["serviceAccountName"] = json!("stale");
+    state.reconcile().await;
+    assert!(state.plan["status"]["active"].is_null());
+    assert_eq!(state.app["spec"]["replicas"], 1);
+
+    let mut state = Cluster::new();
+    state.validated_worker().await;
+    state.plan["status"]["managedWorker"] = json!(true);
+    state.reconcile().await;
+    assert_eq!(state.app["spec"]["replicas"], 1);
+    assert_eq!(state.phase(), "Failed");
+}
+
+#[tokio::test]
 async fn early_worker_failures_survive_restarts_without_replaying_history() {
     let mut state = Cluster::new();
     state.reconcile().await;

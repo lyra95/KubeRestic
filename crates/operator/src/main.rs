@@ -3,6 +3,17 @@ use kube::CustomResourceExt;
 use kuberestic::{BackupPlan, Settings, run_worker, start};
 use std::{env, process::ExitCode};
 
+fn namespaces(key: &str) -> std::collections::BTreeSet<String> {
+    match env::var_os(key) {
+        Some(value) if !value.is_empty() => value
+            .to_string_lossy()
+            .split(',')
+            .map(String::from)
+            .collect(),
+        _ => std::collections::BTreeSet::new(),
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<ExitCode> {
     let args: Vec<_> = env::args().skip(1).collect();
@@ -23,6 +34,8 @@ async fn main() -> Result<ExitCode> {
             };
             start(
                 Settings {
+                    managed_namespaces: namespaces("MANAGED_WORKER_NAMESPACES"),
+                    rollback_namespaces: namespaces("ROLLBACK_WORKER_NAMESPACES"),
                     namespace: env::var("POD_NAMESPACE").unwrap_or_default(),
                     image: env::var("WORKER_IMAGE").unwrap_or_default(),
                     local_root: env::var("LOCAL_REPOSITORY_ROOT").unwrap_or_default(),

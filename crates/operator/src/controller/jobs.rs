@@ -95,7 +95,14 @@ pub fn cronjob(
         json!({"name":"POD_UID","valueFrom":{"fieldRef":{"fieldPath":"metadata.uid"}}}),
         json!({"name":"TZ","value":spec.time_zone}),
     ];
-    let template = worker_template(settings, spec, op, &labels, &base_env);
+    let template = worker_template(
+        settings,
+        spec,
+        op,
+        &labels,
+        &base_env,
+        &crate::access::identity(settings, plan)?,
+    );
     let job = json!({
         "apiVersion": "batch/v1",
         "kind": "CronJob",
@@ -190,22 +197,7 @@ fn configure_repository(
     ]);
 }
 
-fn pre_backup_container(
-    hook: &crate::api::PreBackupHook,
-    origin: &Value,
-    volumes: &mut Vec<Value>,
-) -> Value {
-    // Replace automatic token injection with an explicit projection for worker steps only.
-    volumes.push(json!({
-        "name": "worker-api",
-        "projected": {
-            "sources": [
-                {"serviceAccountToken": {"path": "token", "expirationSeconds": 3600}},
-                {"configMap": {"name": "kube-root-ca.crt", "items": [{"key": "ca.crt", "path": "ca.crt"}]}},
-                {"downwardAPI": {"items": [{"path": "namespace", "fieldRef": {"fieldPath": "metadata.namespace"}}]}}
-            ]
-        }
-    }));
+fn pre_backup_container(hook: &crate::api::PreBackupHook, origin: &Value) -> Value {
     json!({
         "name":"pre-backup",
         "image":hook.image,
@@ -219,12 +211,27 @@ fn pre_backup_container(
     })
 }
 
+fn worker_api_volume() -> Value {
+    // Replace automatic token injection with an explicit projection for worker steps only.
+    json!({
+        "name": "worker-api",
+        "projected": {
+            "sources": [
+                {"serviceAccountToken": {"path": "token", "expirationSeconds": 3600}},
+                {"configMap": {"name": "kube-root-ca.crt", "items": [{"key": "ca.crt", "path": "ca.crt"}]}},
+                {"downwardAPI": {"items": [{"path": "namespace", "fieldRef": {"fieldPath": "metadata.namespace"}}]}}
+            ]
+        }
+    })
+}
+
 fn worker_template(
     settings: &Settings,
     spec: &BackupPlanSpec,
     op: Operation,
     labels: &Value,
     base_env: &[Value],
+    account: &str,
 ) -> Value {
     let repo = &spec.repository;
     let affinity = spec.worker_node().map(|node_name| json!({
@@ -242,9 +249,7 @@ fn worker_template(
         .as_ref()
         .filter(|_| op == Operation::Backup);
     let container = |step: &str, mut mounts: Vec<Value>, env: &[Value]| {
-        if hook.is_some() {
-            mounts.push(json!({"name":"worker-api","mountPath":"/var/run/secrets/kubernetes.io/serviceaccount","readOnly":true}));
-        }
+        mounts.push(json!({"name":"worker-api","mountPath":"/var/run/secrets/kubernetes.io/serviceaccount","readOnly":true}));
         let mut capabilities = vec!["DAC_READ_SEARCH"];
         // Staged data keeps source ownership and may contain read-only directories.
         if spec.strategy.staging.is_some() && matches!(step, "backup" | "copy") {
@@ -305,7 +310,7 @@ fn worker_template(
         inputs.extend(stage_mounts.clone());
         init.push(container("validate", inputs, &env));
         if let Some(hook) = hook {
-            init.push(pre_backup_container(hook, &origin, &mut volumes));
+            init.push(pre_backup_container(hook, &origin));
         }
         if spec.strategy.staging.is_some() {
             init.push(container("copy", stage_mounts, base_env));
@@ -313,13 +318,14 @@ fn worker_template(
     } else {
         mounts.extend(inputs);
     }
+    volumes.push(worker_api_volume());
     let worker = container(op.name(), mounts, &env);
     json!({
         "metadata": {"labels": labels},
         "spec": {
             "affinity":affinity,
-            "serviceAccountName": crate::access::WORKER,
-            "automountServiceAccountToken":hook.map(|_| false),
+            "serviceAccountName": account,
+            "automountServiceAccountToken":false,
             "restartPolicy": "Never",
             "securityContext": {"seccompProfile": {"type": "RuntimeDefault"}},
             "initContainers": init,

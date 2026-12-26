@@ -4,6 +4,9 @@ use std::process::Command;
 fn invalid_configuration_exits_before_contacting_kubernetes() {
     for (name, value) in [
         ("POD_NAMESPACE", "invalid.namespace"),
+        ("MANAGED_WORKER_NAMESPACES", "wordpress,,test"),
+        ("MANAGED_WORKER_NAMESPACES", "kuberestic-system"),
+        ("ROLLBACK_WORKER_NAMESPACES", "kube-system"),
         ("WORKER_IMAGE", "bad image"),
         ("LOCAL_REPOSITORY_ROOT", "/"),
         ("RCLONE_CONFIG_PATH", "relative"),

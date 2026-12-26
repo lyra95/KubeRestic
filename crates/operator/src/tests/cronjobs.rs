@@ -110,15 +110,15 @@ fn examples_generate_valid_active_cronjobs() {
                 hook["volumeMounts"],
                 json!([{"name":"source","mountPath":"/source","readOnly":true}])
             );
-            assert_eq!(pod["automountServiceAccountToken"], false);
             assert!(hook.get("env").is_none());
-            for worker in init
-                .iter()
-                .chain(pod["containers"].as_array().unwrap())
-                .filter(|c| c["name"] != "pre-backup")
-            {
-                assert!(worker["volumeMounts"].to_string().contains("worker-api"));
-            }
+        }
+        assert_eq!(pod["automountServiceAccountToken"], false);
+        for worker in init
+            .iter()
+            .chain(pod["containers"].as_array().unwrap())
+            .filter(|c| c["name"] != "pre-backup")
+        {
+            assert!(worker["volumeMounts"].to_string().contains("worker-api"));
         }
         if op == Operation::Backup && init.last().unwrap()["name"] == "copy" {
             assert_eq!(init.last().unwrap()["volumeMounts"][0]["readOnly"], true);

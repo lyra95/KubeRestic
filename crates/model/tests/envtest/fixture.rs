@@ -17,6 +17,7 @@ pub const NAME: &str = "maintenance";
 
 pub struct Fixture {
     _server: Server,
+    pub client: kube::Client,
     pub plans: Api<BackupPlan>,
     jobs: Api<CronJob>,
     pub controller: ContextData,
@@ -61,6 +62,7 @@ impl Fixture {
         let created = plans.create(&PostParams::default(), &plan).await.unwrap();
         Self {
             _server: server,
+            client: client.clone(),
             plans,
             jobs: Api::namespaced(client.clone(), "demo"),
             controller: ContextData::new(client, settings()),
