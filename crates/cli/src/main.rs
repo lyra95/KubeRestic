@@ -25,6 +25,16 @@ enum Cli {
 enum Generate {
     /// Generate the `BackupPlan` custom resource definition.
     Crd(Output),
+    /// Generate permissions for the workload stopped by one backup plan.
+    PlanRbac {
+        /// Path to a single `BackupPlan` YAML manifest.
+        #[arg(short, long)]
+        file: PathBuf,
+        #[command(flatten)]
+        scope: rbac::Scope,
+        #[command(flatten)]
+        output: Output,
+    },
     /// Generate the worker account and both namespace role bindings.
     NamespaceRbac {
         #[command(flatten)]
@@ -85,6 +95,21 @@ impl Output {
 fn main() -> Result<()> {
     let Cli::Generate(command) = Cli::parse();
     match command {
+        Generate::PlanRbac {
+            file,
+            scope,
+            output,
+        } => {
+            let input =
+                fs::read(&file).with_context(|| format!("cannot read {}", file.display()))?;
+            let yaml = scope
+                .plan_rbac(&input)
+                .with_context(|| format!("invalid plan {}", file.display()))?;
+            if yaml.is_empty() {
+                eprintln!("No workload RBAC required. The plan does not stop a workload.");
+            }
+            output.emit(&yaml)
+        }
         Generate::NamespaceRbac { scope, output } => output.emit(&scope.namespace_rbac()?),
         Generate::Crd(out) => out.emit(&serde_yaml_ng::to_string(&BackupPlan::crd())?),
     }
