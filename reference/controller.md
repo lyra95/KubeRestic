@@ -37,6 +37,6 @@ When upgrading from the shared worker namespace, pause plans and finish recovery
 
 Follow the [password migration steps](repositories.md#upgrade-existing-plans) for every existing plan. The controller no longer uses `CREDENTIAL_SECRET` or `RCLONE_CONFIG_SECRET` to restrict names. Review who can edit plans before upgrading.
 
-## Automatic worker access
+## Migrate per-plan worker accounts
 
-For trusted namespaces, grant the controller the `kuberestic-worker-provisioner` ClusterRole through a RoleBinding in each namespace and set `MANAGED_WORKER_NAMESPACES` to their comma-separated names. The controller creates `kuberestic-worker.<plan>` as a ServiceAccount and RoleBinding owned by that plan. Removing approval blocks previously managed plans. To return to manual access, pause and drain all plans first, restore manual grants, then move the namespace to `ROLLBACK_WORKER_NAMESPACES` until every plan clears `status.managedWorker`. See the [installation and migration steps](https://github.com/lyra95/KubeRestic/blob/main/docs/worker-access.md).
+Suspend all plans and wait for active Jobs and workload recovery to finish with the old controller. Install `deploy/worker/rbac.yaml` in each plan namespace before upgrading. Remove obsolete provisioning grants and controller environment settings. Verify the suspended CronJobs use `kuberestic-worker` before retiring old per-plan accounts and bindings. Resume schedules only after checking worker access.

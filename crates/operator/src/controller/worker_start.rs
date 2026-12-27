@@ -74,7 +74,7 @@ pub fn started(pod: &Pod) -> bool {
         })
 }
 
-fn managed(job: &Job, schedule: &CronJob, uid: &str, plan_uid: &str, account: &str) -> bool {
+fn managed(job: &Job, schedule: &CronJob, uid: &str, plan_uid: &str) -> bool {
     let Some(spec) = &job.spec else {
         return false;
     };
@@ -98,7 +98,7 @@ fn managed(job: &Job, schedule: &CronJob, uid: &str, plan_uid: &str, account: &s
             .spec
             .as_ref()
             .and_then(|s| s.service_account_name.as_deref())
-            == Some(account)
+            == Some(crate::access::WORKER)
         && !spec.suspend.unwrap_or(false)
         && job.status.as_ref().is_none_or(|s| {
             s.completion_time.is_none()
@@ -135,11 +135,10 @@ impl ContextData {
         let schedules = Api::<CronJob>::namespaced(self.client.clone(), &ns)
             .list(&kube::api::ListParams::default().labels(&format!("{OWNER}={uid}")))
             .await?;
-        let account = crate::access::active_identity(plan)?;
         if schedules
             .items
             .iter()
-            .any(|schedule| managed(&job, schedule, &owner.uid, &uid, &account))
+            .any(|schedule| managed(&job, schedule, &owner.uid, &uid))
         {
             jobs.delete(
                 &owner.name,
@@ -165,7 +164,6 @@ impl ContextData {
         pods: &[Pod],
     ) -> Result<Option<Event>> {
         let ns = plan.namespace().context("missing namespace")?;
-        let account = crate::access::identity(&self.settings, plan)?;
         let plan_uid = plan.uid().context("missing plan UID")?;
         let jobs = Api::<Job>::namespaced(self.client.clone(), &ns);
         for schedule in schedules {
@@ -182,7 +180,7 @@ impl ContextData {
                 let Some(job) = jobs.get_opt(name).await? else {
                     continue;
                 };
-                if !managed(&job, schedule, uid, &plan_uid, &account) {
+                if !managed(&job, schedule, uid, &plan_uid) {
                     continue;
                 }
                 let mut workers = pods.iter().filter(|p| {
@@ -272,12 +270,12 @@ mod tests {
                     "name":"schedule","uid":"parent"
                 }]
             },
-            "spec":{"template":{"spec":{"serviceAccountName":"worker"}}}
+            "spec":{"template":{"spec":{"serviceAccountName":crate::access::WORKER}}}
         }))
         .unwrap();
-        assert!(managed(&job, &schedule, "child", "plan", "worker"));
-        assert!(!managed(&job, &schedule, "other", "plan", "worker"));
-        assert!(!managed(&job, &schedule, "child", "other", "worker"));
+        assert!(managed(&job, &schedule, "child", "plan"));
+        assert!(!managed(&job, &schedule, "other", "plan"));
+        assert!(!managed(&job, &schedule, "child", "other"));
         assert!(!overdue(
             &job,
             "2026-01-01T00:09:59Z".parse().unwrap(),
@@ -289,9 +287,9 @@ mod tests {
             DEFAULT_TIMEOUT
         ));
         job.status = Some(serde_json::from_value(json!({"failed":1})).unwrap());
-        assert!(!managed(&job, &schedule, "child", "plan", "worker"));
+        assert!(!managed(&job, &schedule, "child", "plan"));
         job.status = None;
         job.metadata.owner_references = None;
-        assert!(!managed(&job, &schedule, "child", "plan", "worker"));
+        assert!(!managed(&job, &schedule, "child", "plan"));
     }
 }

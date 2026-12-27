@@ -285,7 +285,6 @@ impl Operation {
 #[derive(Deserialize, Serialize, Clone, Debug, JsonSchema, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PlanStatus {
-    pub managed_worker: bool,
     pub observed_generation: i64,
     pub phase: Phase,
     pub message: String,

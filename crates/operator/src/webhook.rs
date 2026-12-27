@@ -26,7 +26,7 @@ impl Validator {
             .context("missing namespace")?;
         // New plans have no persisted UID. Use the admission request UID only for dry runs.
         plan.metadata.uid.get_or_insert(request_uid);
-        crate::access::preflight(&self.client, &self.settings, &plan).await?;
+        crate::access::verify(&self.client, &plan).await?;
         let desired = jobs::schedules(&self.settings, &plan, &source)?;
         jobs::preflight(&Api::namespaced(self.client.clone(), ns), &desired).await
     }

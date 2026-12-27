@@ -3,8 +3,6 @@ use crate::{BackupPlan, Settings};
 #[must_use]
 pub fn settings() -> Settings {
     Settings {
-        managed_namespaces: std::collections::BTreeSet::new(),
-        rollback_namespaces: std::collections::BTreeSet::new(),
         namespace: "kuberestic-system".into(),
         image: "localhost/kuberestic:0.1.0".into(),
         local_root: "/srv/backups".into(),

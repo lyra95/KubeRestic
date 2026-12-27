@@ -14,7 +14,7 @@ async fn stale_worker_account_cannot_start_or_stop_a_workload() {
 
     let mut state = Cluster::new();
     state.validated_worker().await;
-    state.plan["status"]["managedWorker"] = json!(true);
+    state.worker["spec"]["serviceAccountName"] = json!("stale");
     state.reconcile().await;
     assert_eq!(state.app["spec"]["replicas"], 1);
     assert_eq!(state.phase(), "Failed");

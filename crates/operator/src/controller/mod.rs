@@ -197,14 +197,7 @@ impl ContextData {
     }
 
     async fn validate_and_sync(&self, p: &BackupPlan) -> Result<(Resolved, Vec<CronJob>)> {
-        let mount = resolve(&self.client, &self.settings, p).await?;
-        if let Some(missing) = access::preflight(&self.client, &self.settings, p).await? {
-            let ns = p.namespace().context("missing namespace")?;
-            let desired = jobs::schedules(&self.settings, p, &mount)?;
-            jobs::preflight(&Api::namespaced(self.client.clone(), &ns), &desired).await?;
-            missing.apply().await?;
-            access::verify_provisioned(&self.client, &self.settings, p).await?;
-        }
+        let mount = self.validated_source(p).await?;
         let schedules = self.sync(p, Some(&mount)).await?;
         Ok((mount, schedules))
     }
@@ -236,12 +229,6 @@ impl ContextData {
             self.finalizer(p, false).await?;
             return Ok(Action::await_change());
         }
-        let managed = self.settings.managed_namespaces.contains(&ns);
-        if managed && !s.managed_worker {
-            s.managed_worker = true;
-            self.save(p, &s).await?;
-            return Ok(QUICK);
-        }
         let updated = s.observed_generation != p.metadata.generation.unwrap_or_default();
         s.observed_generation = p.metadata.generation.unwrap_or_default();
         let (mount, schedules) = match Box::pin(self.validate_and_sync(p)).await {
@@ -265,7 +252,6 @@ impl ContextData {
                 return Ok(IDLE);
             }
         };
-        s.managed_worker = managed;
         if p.spec.suspend {
             s.phase = Phase::Suspended;
             s.message.clear();
@@ -280,13 +266,7 @@ impl ContextData {
                 .list(&ListParams::default().labels(&selector))
                 .await?
                 .items;
-            let account = access::identity(&self.settings, p)?;
-            pods.retain(|pod| {
-                pod.spec
-                    .as_ref()
-                    .and_then(|s| s.service_account_name.as_ref())
-                    == Some(&account)
-            });
+            pods.retain(access::is_worker);
             worker_start::retain_history(&mut s, &pods);
             if let Some(event) = self.check_starts(p, &mut s, &schedules, &pods).await? {
                 self.save(p, &s).await?;
@@ -386,7 +366,7 @@ impl ContextData {
         Ok(None)
     }
     async fn validated_source(&self, plan: &BackupPlan) -> Result<Resolved> {
-        access::verify(&self.client, &self.settings, plan).await?;
+        access::verify(&self.client, plan).await?;
         resolve(&self.client, &self.settings, plan).await
     }
 
@@ -459,37 +439,6 @@ impl ContextData {
         })
     }
 
-    async fn worker_authorized(
-        &self,
-        plan: &BackupPlan,
-        status: &PlanStatus,
-        run: &Run,
-        pod: Option<&Pod>,
-    ) -> bool {
-        if status.phase == Phase::Restoring || run.aborted {
-            return true;
-        }
-        let Ok(account) = access::identity(&self.settings, plan) else {
-            return false;
-        };
-        if pod.is_some_and(|worker| {
-            worker
-                .spec
-                .as_ref()
-                .and_then(|s| s.service_account_name.as_ref())
-                != Some(&account)
-        }) {
-            return false;
-        }
-        if status.managed_worker
-            && let Err(error) = access::verify(&self.client, &self.settings, plan).await
-        {
-            eprintln!("worker access lost for {}: {error:#}", plan.name_any());
-            return false;
-        }
-        true
-    }
-
     async fn advance(&self, p: &BackupPlan, s: &mut PlanStatus, mut run: Run) -> Result<()> {
         let now = Timestamp::now().as_second();
         let pod = self
@@ -500,7 +449,11 @@ impl ContextData {
         let cancel = p.metadata.deletion_timestamp.is_some()
             || p.spec.suspend
             || p.metadata.generation != Some(s.observed_generation)
-            || !self.worker_authorized(p, s, &run, pod.as_ref()).await;
+            || (s.phase != Phase::Restoring
+                && !run.aborted
+                && pod
+                    .as_ref()
+                    .is_some_and(|worker| !access::is_worker(worker)));
         let old = s.phase;
         if matches!(old, Phase::Pending | Phase::Running) {
             s.message = pod

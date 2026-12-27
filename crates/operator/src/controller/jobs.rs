@@ -97,14 +97,7 @@ pub fn cronjob(
         json!({"name":"POD_UID","valueFrom":{"fieldRef":{"fieldPath":"metadata.uid"}}}),
         json!({"name":"TZ","value":spec.time_zone}),
     ];
-    let template = worker_template(
-        settings,
-        spec,
-        op,
-        &labels,
-        &base_env,
-        &crate::access::identity(settings, plan)?,
-    );
+    let template = worker_template(settings, spec, op, &labels, &base_env);
     let job = json!({
         "apiVersion": "batch/v1",
         "kind": "CronJob",
@@ -234,7 +227,6 @@ fn worker_template(
     op: Operation,
     labels: &Value,
     base_env: &[Value],
-    account: &str,
 ) -> Value {
     let repo = &spec.repository;
     let affinity = spec.worker_node().map(|node_name| json!({
@@ -324,7 +316,7 @@ fn worker_template(
         "metadata": {"labels": labels},
         "spec": {
             "affinity":affinity,
-            "serviceAccountName": account,
+            "serviceAccountName": crate::access::WORKER,
             "automountServiceAccountToken":false,
             "restartPolicy": "Never",
             "securityContext": {"seccompProfile": {"type": "RuntimeDefault"}},

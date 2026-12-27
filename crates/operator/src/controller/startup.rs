@@ -37,30 +37,6 @@ impl ContextData {
             response.status.is_some_and(|s| s.allowed),
             "controller cannot watch BackupPlans across namespaces"
         );
-        if !self.settings.managed_namespaces.is_empty() {
-            crate::access::check_role(&self.client).await?;
-            for ns in &self.settings.managed_namespaces {
-                for (group, resource) in [
-                    ("", "serviceaccounts"),
-                    ("rbac.authorization.k8s.io", "rolebindings"),
-                ] {
-                    for verb in ["get", "create"] {
-                        review.spec.resource_attributes = Some(ResourceAttributes {
-                            namespace: Some(ns.clone()),
-                            group: Some(group.into()),
-                            resource: Some(resource.into()),
-                            verb: Some(verb.into()),
-                            ..ResourceAttributes::default()
-                        });
-                        let result = reviews.create(&PostParams::default(), &review).await?;
-                        ensure!(
-                            result.status.is_some_and(|s| s.allowed),
-                            "controller cannot {verb} {resource} in {ns}"
-                        );
-                    }
-                }
-            }
-        }
         manager
             .initialize()
             .await

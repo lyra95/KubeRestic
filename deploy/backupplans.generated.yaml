@@ -647,9 +647,6 @@ spec:
               lastPodUid:
                 nullable: true
                 type: string
-              managedWorker:
-                default: false
-                type: boolean
               message:
                 default: ''
                 type: string
