@@ -2088,9 +2088,12 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "k8s-openapi",
  "kube",
  "kuberestic-api",
  "kuberestic-test-support",
+ "serde",
+ "serde_json",
  "serde_yaml_ng",
  "tempfile",
 ]

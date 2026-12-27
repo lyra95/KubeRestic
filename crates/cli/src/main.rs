@@ -1,3 +1,5 @@
+mod rbac;
+
 use anyhow::{Context, Result, ensure};
 use clap::{Args, Parser, Subcommand};
 use kube::CustomResourceExt;
@@ -23,15 +25,22 @@ enum Cli {
 enum Generate {
     /// Generate the `BackupPlan` custom resource definition.
     Crd(Output),
+    /// Generate the worker account and both namespace role bindings.
+    NamespaceRbac {
+        #[command(flatten)]
+        scope: rbac::Scope,
+        #[command(flatten)]
+        output: Output,
+    },
 }
 
 #[derive(Args)]
 struct Output {
     /// Write generated YAML to this file instead of stdout.
-    #[arg(short, long, value_name = "PATH")]
-    output: Option<PathBuf>,
+    #[arg(short = 'o', long = "output", value_name = "PATH")]
+    path: Option<PathBuf>,
     /// Fail if the output file is missing or stale. Never write it.
-    #[arg(long, requires = "output")]
+    #[arg(long, requires = "path")]
     check: bool,
 }
 
@@ -42,7 +51,7 @@ impl Output {
         } else {
             format!("{HEADER}{manifest}")
         };
-        let Some(path) = &self.output else {
+        let Some(path) = &self.path else {
             io::stdout().lock().write_all(yaml.as_bytes())?;
             return Ok(());
         };
@@ -76,6 +85,7 @@ impl Output {
 fn main() -> Result<()> {
     let Cli::Generate(command) = Cli::parse();
     match command {
+        Generate::NamespaceRbac { scope, output } => output.emit(&scope.namespace_rbac()?),
         Generate::Crd(out) => out.emit(&serde_yaml_ng::to_string(&BackupPlan::crd())?),
     }
 }
