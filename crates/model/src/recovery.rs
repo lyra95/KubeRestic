@@ -1,5 +1,5 @@
 use super::cluster::Cluster;
-use kuberestic::MARKER;
+use kuberestic_operator::MARKER;
 use serde_json::json;
 use stateright::{Model, Property};
 use std::fmt;

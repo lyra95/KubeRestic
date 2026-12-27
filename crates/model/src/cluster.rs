@@ -4,7 +4,7 @@ use k8s_openapi::api::{
 };
 use kube::{Api, Client, api::ListParams};
 use kube_fake_client::ClientBuilder;
-use kuberestic::{
+use kuberestic_operator::{
     BackupPlan, ContextData,
     fixtures::{example, settings},
 };

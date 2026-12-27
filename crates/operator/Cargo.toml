@@ -1,5 +1,5 @@
 [package]
-name = "kuberestic"
+name = "kuberestic-operator"
 version.workspace = true
 license.workspace = true
 edition.workspace = true
@@ -27,7 +27,6 @@ reqwest.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-serde_yaml_ng.workspace = true
 test-support = { workspace = true, optional = true }
 tempfile.workspace = true
 time.workspace = true
@@ -35,4 +34,5 @@ tokio.workspace = true
 walkdir.workspace = true
 
 [dev-dependencies]
+serde_yaml_ng.workspace = true
 test-support.workspace = true

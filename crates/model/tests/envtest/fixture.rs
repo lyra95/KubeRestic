@@ -7,7 +7,7 @@ use kube::{
     Api, ResourceExt,
     api::{ListParams, Patch, PatchParams, PostParams},
 };
-use kuberestic::{
+use kuberestic_operator::{
     BackupPlan, ContextData,
     fixtures::{example, settings},
 };

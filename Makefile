@@ -15,13 +15,13 @@ setup-treefmt:
 	node scripts/install-treefmt.mjs
 
 build:
-	cargo build --locked -p kuberestic
+	cargo build --locked -p kuberestic-operator -p kuberestic-cli
 
 crd:
-	cargo run --locked -p kuberestic -- crd deploy/backupplans.generated.yaml
+	cargo run --locked -p kuberestic-cli -- generate crd -o deploy/backupplans.generated.yaml
 
 crd-check:
-	cargo test --locked -p kuberestic --test crd
+	cargo test --locked -p kuberestic-cli --test crd
 
 fmt:
 	treefmt
@@ -50,13 +50,13 @@ test-fast:
 	cargo test --locked --workspace
 
 test-operator:
-	cargo test --locked -p kuberestic
+	cargo test --locked -p kuberestic-operator
 
 test-restic:
-	cargo test --locked -p kuberestic --lib tests::restic::real_restic_round_trip -- --exact --ignored
+	cargo test --locked -p kuberestic-operator --lib tests::restic::real_restic_round_trip -- --exact --ignored
 
 test-kubeconform:
-	cargo test --locked -p kuberestic --lib tests::cronjobs::cronjob_schemas -- --exact --ignored
+	cargo test --locked -p kuberestic-operator --lib tests::cronjobs::cronjob_schemas -- --exact --ignored
 
 test-mock:
 	cargo test --locked -p kuberestic-model tests::

@@ -1,7 +1,7 @@
 use super::stateful;
 use crate::cluster::Cluster;
 use http::Request;
-use kuberestic::{admission_router, fixtures::settings};
+use kuberestic_operator::{admission_router, fixtures::settings};
 use serde_json::{Value, json};
 use std::sync::Arc;
 

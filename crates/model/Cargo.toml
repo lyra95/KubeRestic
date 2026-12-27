@@ -14,7 +14,7 @@ ignored = ["envtest"]
 workspace = true
 
 [dependencies]
-kuberestic = { path = "../operator", features = ["fixtures"] }
+kuberestic-operator = { path = "../operator", features = ["fixtures"] }
 kube-fake-client.workspace = true
 envtest = { workspace = true, optional = true }
 k8s-openapi.workspace = true

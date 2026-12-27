@@ -1,4 +1,4 @@
-use kuberestic::BackupPlan;
+use kuberestic_operator::BackupPlan;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use test_support::{examples, paths};

@@ -4,7 +4,7 @@ RUN rustup toolchain install 1.101.0 --profile minimal && rustup default 1.101.0
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
-RUN cargo build --locked --release -p kuberestic
+RUN cargo build --locked --release -p kuberestic-operator
 
 FROM docker.io/library/debian:trixie-slim AS tools
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl bzip2 unzip
@@ -19,8 +19,8 @@ RUN curl -fsSL --retry 3 https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-lin
 FROM docker.io/library/debian:trixie-slim
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates tzdata coreutils \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=build /src/target/release/kuberestic /usr/local/bin/
+COPY --from=build /src/target/release/kuberestic-operator /usr/local/bin/
 COPY --from=tools /tools/restic /tools/rclone /usr/local/bin/
 COPY LICENSE licenses/restic-LICENSE licenses/rclone-COPYING /usr/share/doc/kuberestic/
-RUN restic version && rclone version && kuberestic crd >/dev/null
-ENTRYPOINT ["/usr/local/bin/kuberestic"]
+RUN restic version && rclone version && test -x /usr/local/bin/kuberestic-operator
+ENTRYPOINT ["/usr/local/bin/kuberestic-operator"]

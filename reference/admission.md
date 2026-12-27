@@ -8,7 +8,7 @@ Allow traffic from the API server to the Service on port 443 and the controller 
 
 ## Default certificate management
 
-The included Deployment runs `kuberestic controller --self-signed`. On first use it creates the `kuberestic-tls` Secret in the controller namespace, marked with `kuberestic.io/self-signed: "true"`. It stores the serving certificate, its private key and the public CA certificate. It discards the CA signing key. Keep this Secret across restarts and restrict access to it.
+The included Deployment runs `kuberestic-operator controller --self-signed`. On first use it creates the `kuberestic-tls` Secret in the controller namespace, marked with `kuberestic.io/self-signed: "true"`. It stores the serving certificate, its private key and the public CA certificate. It discards the CA signing key. Keep this Secret across restarts and restrict access to it.
 
 The controller reuses the certificate for up to 335 days. Within 30 days of expiry it generates a new one-year certificate and a new CA. It checks the Secret and reconciles the webhook CA bundle every minute. Let the controller manage `webhooks[].clientConfig.caBundle` if you use GitOps.
 

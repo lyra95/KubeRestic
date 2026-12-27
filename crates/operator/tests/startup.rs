@@ -10,7 +10,7 @@ fn invalid_configuration_exits_before_contacting_kubernetes() {
         ("WORKER_START_TIMEOUT", "0s"),
         ("TELEGRAM_EVENTS", "UnknownEvent"),
     ] {
-        let output = Command::new(env!("CARGO_BIN_EXE_kuberestic"))
+        let output = Command::new(env!("CARGO_BIN_EXE_kuberestic-operator"))
             .arg("controller")
             .env_remove("KUBERNETES_SERVICE_HOST")
             .env("KUBECONFIG", "missing-config")

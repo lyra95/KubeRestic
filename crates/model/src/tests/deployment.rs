@@ -116,7 +116,7 @@ async fn worker_loss_waits_for_the_terminating_app_pod_before_scale_up() {
         state.reconcile().await;
         assert_eq!(state.app["spec"]["replicas"], 0);
         assert_eq!(
-            state.app["metadata"]["annotations"][kuberestic::MARKER],
+            state.app["metadata"]["annotations"][kuberestic_operator::MARKER],
             "test-pod"
         );
         assert_eq!(state.plan["status"]["active"]["aborted"], true);
@@ -124,7 +124,7 @@ async fn worker_loss_waits_for_the_terminating_app_pod_before_scale_up() {
     state.app_pods.clear();
     state.reconcile().await;
     assert_eq!(state.app["spec"]["replicas"], 1);
-    assert!(state.app["metadata"]["annotations"][kuberestic::MARKER].is_null());
+    assert!(state.app["metadata"]["annotations"][kuberestic_operator::MARKER].is_null());
     state.app["status"]["observedGeneration"] = state.app["metadata"]["generation"].clone();
     state.reconcile().await;
     assert_eq!(state.phase(), "Failed");
@@ -221,7 +221,7 @@ async fn deletion_restores_before_removing_schedules_and_finalizer() {
 async fn startup_failure_restores_only_the_owned_stop_and_revokes_copy() {
     use k8s_openapi::api::apps::v1::Deployment;
     use kube::Api;
-    use kuberestic::{BackupPlan, ContextData, MARKER, fixtures::settings};
+    use kuberestic_operator::{BackupPlan, ContextData, MARKER, fixtures::settings};
     for (owned, draining) in [(true, false), (false, false), (true, true)] {
         let mut state = if draining {
             stopping().await

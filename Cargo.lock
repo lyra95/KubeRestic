@@ -2068,7 +2068,53 @@ dependencies = [
 ]
 
 [[package]]
-name = "kuberestic"
+name = "kuberestic-api"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "docker-image-reference",
+ "jiff 1.1.1",
+ "k8s-openapi",
+ "k8s-quantity",
+ "kube",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "kuberestic-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "kube",
+ "kuberestic-api",
+ "kuberestic-test-support",
+ "serde_yaml_ng",
+ "tempfile",
+]
+
+[[package]]
+name = "kuberestic-model"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "envtest",
+ "http",
+ "k8s-openapi",
+ "kube",
+ "kube-fake-client",
+ "kuberestic-operator",
+ "kuberestic-test-support",
+ "serde_json",
+ "stateright",
+ "tokio",
+ "tower",
+]
+
+[[package]]
+name = "kuberestic-operator"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -2091,39 +2137,6 @@ dependencies = [
  "time",
  "tokio",
  "walkdir",
-]
-
-[[package]]
-name = "kuberestic-api"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "docker-image-reference",
- "jiff 1.1.1",
- "k8s-openapi",
- "k8s-quantity",
- "kube",
- "schemars",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "kuberestic-model"
-version = "0.1.0"
-dependencies = [
- "axum",
- "envtest",
- "http",
- "k8s-openapi",
- "kube",
- "kube-fake-client",
- "kuberestic",
- "kuberestic-test-support",
- "serde_json",
- "stateright",
- "tokio",
- "tower",
 ]
 
 [[package]]

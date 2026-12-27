@@ -1,5 +1,5 @@
 use kube::CustomResourceExt;
-use kuberestic::BackupPlan;
+use kuberestic_api::BackupPlan;
 use std::{fs, process::Command};
 use test_support::paths;
 
@@ -16,7 +16,7 @@ fn backup_plans_do_not_configure_notifications() {
 #[test]
 fn checked_in_crd_matches_generator() {
     let generated = Command::new(env!("CARGO_BIN_EXE_kuberestic"))
-        .arg("crd")
+        .args(["generate", "crd"])
         .output()
         .unwrap();
     assert!(
