@@ -10,8 +10,9 @@ spec:
       path: /srv/apps/demo/data
       nodeName: worker-1
   repository:
-    password:
-      shared: true
+    passwordSecretRef:
+      name: backup-password
+      key: restic-password
     hostPath:
       path: /srv/backups/demo/maintenance
       nodeName: worker-1

@@ -24,8 +24,9 @@ spec:
       image: busybox:1.38.0
       command: ["test", "-s", "/source/PG_VERSION"]
   repository:
-    password:
-      shared: true
+    passwordSecretRef:
+      name: backup-password
+      key: restic-password
     rclone:
       remote: offsite
       path: backups/postgres

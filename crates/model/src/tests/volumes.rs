@@ -36,8 +36,14 @@ async fn standalone_claim_with_or_without_copy_never_stops_a_workload() {
         }
 
         assert_eq!(state.phase(), "Running");
+        let source = state.worker["spec"]["volumes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|volume| volume["name"] == "source")
+            .unwrap();
         assert_eq!(
-            state.worker["spec"]["volumes"][2]["persistentVolumeClaim"]["claimName"],
+            source["persistentVolumeClaim"]["claimName"],
             "data-wordpress-0"
         );
         assert_eq!(state.jobs[0]["metadata"]["namespace"], "wordpress");

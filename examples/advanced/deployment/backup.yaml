@@ -18,8 +18,9 @@ spec:
     staging:
       method: Copy
   repository:
-    password:
-      shared: true
+    passwordSecretRef:
+      name: backup-password
+      key: restic-password
     rclone:
       remote: offsite
       path: backups/wordpress

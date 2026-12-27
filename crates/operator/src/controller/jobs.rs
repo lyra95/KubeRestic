@@ -1,6 +1,5 @@
 use crate::api::{
-    BackupPlan, BackupPlanSpec, ConfigFile, Operation, Password, Repository, RepositoryBackend,
-    SecretKey,
+    BackupPlan, BackupPlanSpec, ConfigFile, Operation, Repository, RepositoryBackend, SecretKey,
 };
 use crate::{Settings, source::Resolved};
 use anyhow::{Context, Result};
@@ -135,11 +134,12 @@ pub fn cronjob(
 }
 
 fn credential_inputs(repo: &Repository, volumes: &mut Vec<Value>) -> Vec<Value> {
-    let mut inputs = Vec::new();
-    if let Password::SecretRef(password) = &repo.password {
-        volumes.push(secret_volume("password", password, "password"));
-        inputs.push(json!({ "name": "password", "mountPath": "/keys", "readOnly": true }));
-    }
+    volumes.push(secret_volume(
+        "password",
+        &repo.password_secret_ref,
+        "password",
+    ));
+    let mut inputs = vec![json!({ "name": "password", "mountPath": "/keys", "readOnly": true })];
     if let RepositoryBackend::Rclone { config, .. } = &repo.backend {
         let (volume, path) = match config {
             ConfigFile::HostPath(path) => (
@@ -281,9 +281,6 @@ fn worker_template(
     let mut inputs = credential_inputs(repo, &mut volumes);
     let mut mounts = Vec::new();
     configure_repository(&repo.backend, &mut env, &mut volumes, &mut mounts);
-    if matches!(repo.password, Password::Shared(_)) {
-        env.push(json!({ "name": "OPERATOR_NAMESPACE", "value": settings.namespace }));
-    }
     let credentials = json!({ "name": "credentials", "mountPath": "/credentials" });
     inputs.push(credentials);
     let mut init = vec![];

@@ -24,8 +24,9 @@ spec:
             test -d "${page%/*}/assets"
           done
   repository:
-    password:
-      shared: true
+    passwordSecretRef:
+      name: backup-password
+      key: restic-password
     hostPath:
       path: /srv/backups/nginx/sites
       nodeName: worker-1

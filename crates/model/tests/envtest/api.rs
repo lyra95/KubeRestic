@@ -59,16 +59,11 @@ async fn stale_resource_version_cannot_overwrite_controller_changes() {
 }
 
 #[tokio::test]
-async fn repository_requires_one_explicit_password_source() {
+async fn repository_requires_a_password_secret_reference() {
     let fixture = Fixture::start().await;
-    for password in [
-        json!(null),
-        json!({"secretRef":null}),
-        json!({"shared":true}),
-        json!({"secretRef":null,"shared":false}),
-    ] {
+    for password in [json!(null), json!({"key":null}), json!({"name":null})] {
         let error = fixture
-            .patch(json!({"spec":{"repository":{"password":password}}}))
+            .patch(json!({"spec":{"repository":{"passwordSecretRef":password}}}))
             .await
             .unwrap_err();
         assert!(
@@ -76,10 +71,6 @@ async fn repository_requires_one_explicit_password_source() {
             "{error}"
         );
     }
-    fixture
-        .patch(json!({"spec":{"repository":{"password":{"secretRef":null,"shared":true}}}}))
-        .await
-        .unwrap();
 }
 
 #[tokio::test]

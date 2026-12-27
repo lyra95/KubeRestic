@@ -226,50 +226,39 @@ fn staging_mounts_are_isolated_per_run() {
 }
 
 #[test]
-fn remote_credentials_are_selected_independently() {
+fn remote_backup_mounts_local_password_and_config_for_validation() {
     let cfg = settings();
     let resolved = crate::source::Resolved {
         uid: "claim".into(),
         workload: None,
     };
-    let overrides = example("advanced/remote-storage").spec.repository;
-    for password in [false, true] {
-        let mut plan = example("advanced/statefulset");
-        if password {
-            plan.spec
-                .repository
-                .password
-                .clone_from(&overrides.password);
-        }
-        cfg.check(&plan).unwrap();
-        let (_, job) = cronjob(
-            &cfg,
-            &plan,
-            &resolved,
-            Operation::Backup,
-            &plan.spec.schedule,
-        )
-        .unwrap();
-        let pod = &job["spec"]["jobTemplate"]["spec"]["template"]["spec"];
-        let volumes = pod["volumes"].as_array().unwrap();
-        let volume = |name: &str| volumes.iter().find(|v| v["name"] == name);
-        assert!(volume("repository").is_none());
-        assert_eq!(
-            volume("credentials").unwrap()["emptyDir"]["medium"],
-            "Memory"
-        );
-        assert_eq!(volume("password").is_some(), password);
-        assert_eq!(
-            volume("rclone").unwrap()["secret"]["secretName"],
-            "backup-rclone"
-        );
-        let validate = &pod["initContainers"][0];
-        assert_eq!(
-            validate["env"].to_string().contains("OPERATOR_NAMESPACE"),
-            !password
-        );
-        assert!(validate["env"].to_string().contains("rclone:offsite:"));
-        assert!(!pod["initContainers"][1].to_string().contains("credentials"));
-        assert_eq!(pod["containers"][0]["volumeMounts"][0]["readOnly"], true);
-    }
+    let plan = example("advanced/statefulset");
+    cfg.check(&plan).unwrap();
+    let (_, job) = cronjob(
+        &cfg,
+        &plan,
+        &resolved,
+        Operation::Backup,
+        &plan.spec.schedule,
+    )
+    .unwrap();
+    let pod = &job["spec"]["jobTemplate"]["spec"]["template"]["spec"];
+    let volumes = pod["volumes"].as_array().unwrap();
+    let volume = |name: &str| volumes.iter().find(|v| v["name"] == name);
+    assert!(volume("repository").is_none());
+    assert_eq!(
+        volume("credentials").unwrap()["emptyDir"]["medium"],
+        "Memory"
+    );
+    let password = &volume("password").unwrap()["secret"];
+    assert_eq!(password["secretName"], "backup-password");
+    assert_eq!(password["items"][0]["key"], "restic-password");
+    assert_eq!(
+        volume("rclone").unwrap()["secret"]["secretName"],
+        "backup-rclone"
+    );
+    let validate = &pod["initContainers"][0];
+    assert!(validate["env"].to_string().contains("rclone:offsite:"));
+    assert!(!pod["initContainers"][1].to_string().contains("credentials"));
+    assert_eq!(pod["containers"][0]["volumeMounts"][0]["readOnly"], true);
 }

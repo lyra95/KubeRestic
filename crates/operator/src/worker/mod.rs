@@ -131,7 +131,7 @@ pub async fn run(step: &str) -> Result<i32> {
     let namespace = env::var("PLAN_NAMESPACE")?;
     let client = Client::try_default().await?;
     let gate = Gate {
-        api: Api::namespaced(client.clone(), &namespace),
+        api: Api::namespaced(client, &namespace),
         name: env::var("PLAN_NAME")?,
         uid: env::var("PLAN_UID")?,
         pod: env::var("POD_UID")?,
@@ -143,7 +143,7 @@ pub async fn run(step: &str) -> Result<i32> {
         "validate" => {
             let plan = gate.wait(Phase::Pending).await?;
             timeout(Duration::from_mins(2), async {
-                credentials::prepare(client, &plan.spec.repository).await?;
+                credentials::prepare(&plan.spec.repository)?;
                 restic::preflight().await
             })
             .await
@@ -185,7 +185,7 @@ pub async fn run(step: &str) -> Result<i32> {
                 .operation;
             ensure!(op.name() == step, "operation mismatch");
             if op != Operation::Backup {
-                credentials::prepare(client, &plan.spec.repository).await?;
+                credentials::prepare(&plan.spec.repository)?;
             }
             let tag = format!("backup-plan={namespace}/{}", gate.name);
             let path = if plan.spec.strategy.staging.is_none() {

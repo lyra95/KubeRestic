@@ -21,8 +21,9 @@ spec:
       image: localhost/kuberestic:kind-e2e
       command: ["/usr/bin/test", "-s", "/source/proof"]
   repository:
-    password:
-      shared: true
+    passwordSecretRef:
+      name: backup-password
+      key: restic-password
     persistentVolumeClaim:
       claimName: backups
       subPath: archive

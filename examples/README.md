@@ -9,7 +9,7 @@ kubectl kustomize examples/basic
 kubectl kustomize examples/advanced/validation
 ```
 
-Schedules are active as soon as you apply a plan. Each plan selects a [Restic password](../reference/repositories.md) with `password.shared: true` or `password.secretRef`. Supply the namespace, [worker access and credentials](../reference/first-backup.md), source and initialized Restic repository before applying a plan. Adjust the node name, paths and schedules for your cluster. For a hostPath repository, the repository path must follow `<root>/<namespace>/<plan>`.
+Schedules are active as soon as you apply a plan. Each plan selects a [Restic password](../reference/repositories.md) with `repository.passwordSecretRef`. Create the `backup-password` Secret with a `restic-password` key in the plan namespace unless the example specifies another name or key. Supply the namespace, [worker access and credentials](../reference/first-backup.md), source and initialized Restic repository before applying a plan. Adjust the node name, paths and schedules for your cluster. For a hostPath repository, the repository path must follow `<root>/<namespace>/<plan>`.
 
 ## Advanced
 
@@ -47,4 +47,4 @@ Pause a single WordPress replica while copying its files to the worker's default
 
 ### [StatefulSet](advanced/statefulset/backup.yaml)
 
-Use the shared password and the `offsite` remote defined in the `rclone.conf` key of the `backup-rclone` Secret in the plan namespace. Stop a single PostgreSQL replica and stage the filesystem PVC in an `emptyDir` limited to 10 GiB. Check that scaling down retains the claim, shutdown is clean, and the volume root contains the complete data directory including `PG_VERSION`. External tablespaces require a different plan. Verify staging capacity and test recovery before applying the plan.
+Use the `offsite` remote defined in the `rclone.conf` key of the `backup-rclone` Secret in the plan namespace. Stop a single PostgreSQL replica and stage the filesystem PVC in an `emptyDir` limited to 10 GiB. Check that scaling down retains the claim, shutdown is clean, and the volume root contains the complete data directory including `PG_VERSION`. External tablespaces require a different plan. Verify staging capacity and test recovery before applying the plan.

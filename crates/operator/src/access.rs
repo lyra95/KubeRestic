@@ -1,7 +1,4 @@
-use crate::{
-    Settings,
-    api::{BackupPlan, Password},
-};
+use crate::{Settings, api::BackupPlan};
 use anyhow::{Context, Result, ensure};
 use k8s_openapi::{
     api::{
@@ -14,7 +11,6 @@ use k8s_openapi::{
 use kube::{Api, Client, Resource, ResourceExt, api::PostParams};
 
 pub const WORKER: &str = "kuberestic-worker";
-pub const SHARED_PASSWORD_SECRET: &str = "kuberestic-credentials";
 
 fn managed_name(plan: &BackupPlan) -> Result<String> {
     let name = format!("{WORKER}.{}", plan.name_any());
@@ -165,18 +161,9 @@ async fn inspect(
     let name = identity(settings, plan)?;
     let accounts = Api::<ServiceAccount>::namespaced(client.clone(), &ns);
     let account = accounts.get_opt(&name).await?;
-    let mut review = SubjectAccessReview::default();
-    review.spec.user = Some(format!("system:serviceaccount:{ns}:{name}"));
-    review.spec.uid = account.as_ref().and_then(ResourceExt::uid);
-    review.spec.groups = Some(vec![
-        "system:authenticated".into(),
-        "system:serviceaccounts".into(),
-        format!("system:serviceaccounts:{ns}"),
-    ]);
-    let reviews = Api::<SubjectAccessReview>::all(client.clone());
     let mut missing = None;
     if name == WORKER {
-        let account = account.with_context(|| {
+        let account = account.as_ref().with_context(|| {
             format!("missing ServiceAccount {ns}/{WORKER}, install deploy/worker/rbac.yaml")
         })?;
         ensure!(
@@ -204,26 +191,7 @@ async fn inspect(
         }
     }
     if missing.as_ref().is_none_or(|m| m.binding.is_none()) {
-        require_read(
-            &reviews,
-            &mut review,
-            "kuberestic.io",
-            "backupplans",
-            &ns,
-            &plan.name_any(),
-        )
-        .await?;
-    }
-    if matches!(plan.spec.repository.password, Password::Shared(_)) {
-        require_read(
-            &reviews,
-            &mut review,
-            "",
-            "secrets",
-            &settings.namespace,
-            SHARED_PASSWORD_SECRET,
-        )
-        .await?;
+        require_plan_read(client, &ns, &name, account.as_ref(), &plan.name_any()).await?;
     }
     Ok(missing)
 }
@@ -281,24 +249,32 @@ impl std::fmt::Display for ReadDenied {
 
 impl std::error::Error for ReadDenied {}
 
-async fn require_read(
-    reviews: &Api<SubjectAccessReview>,
-    review: &mut SubjectAccessReview,
-    group: &str,
-    resource: &str,
+async fn require_plan_read(
+    client: &Client,
     namespace: &str,
+    worker: &str,
+    account: Option<&ServiceAccount>,
     name: &str,
 ) -> Result<()> {
+    let user = format!("system:serviceaccount:{namespace}:{worker}");
+    let mut review = SubjectAccessReview::default();
+    review.spec.user = Some(user.clone());
+    review.spec.uid = account.and_then(ResourceExt::uid);
+    review.spec.groups = Some(vec![
+        "system:authenticated".into(),
+        "system:serviceaccounts".into(),
+        format!("system:serviceaccounts:{namespace}"),
+    ]);
     review.spec.resource_attributes = Some(ResourceAttributes {
-        group: Some(group.into()),
-        resource: Some(resource.into()),
+        group: Some("kuberestic.io".into()),
+        resource: Some("backupplans".into()),
         namespace: Some(namespace.into()),
         name: Some(name.into()),
         verb: Some("get".into()),
         ..ResourceAttributes::default()
     });
-    let result = reviews
-        .create(&PostParams::default(), review)
+    let result = Api::<SubjectAccessReview>::all(client.clone())
+        .create(&PostParams::default(), &review)
         .await
         .context("cannot review worker permissions")?;
     let status = result
@@ -307,12 +283,7 @@ async fn require_read(
     ensure!(
         status.allowed,
         ReadDenied(format!(
-            "{} cannot get {resource} {namespace}/{name}, check the worker RoleBindings",
-            review
-                .spec
-                .user
-                .as_deref()
-                .context("missing worker identity")?
+            "{user} cannot get backupplans {namespace}/{name}, check the worker RoleBindings"
         ))
     );
     Ok(())

@@ -108,27 +108,15 @@ spec:
                     - nodeName
                     - path
                     type: object
-                  password:
-                    oneOf:
-                    - required:
-                      - shared
-                    - required:
-                      - secretRef
+                  passwordSecretRef:
                     properties:
-                      secretRef:
-                        properties:
-                          key:
-                            type: string
-                          name:
-                            type: string
-                        required:
-                        - key
-                        - name
-                        type: object
-                      shared:
-                        enum:
-                        - true
-                        type: boolean
+                      key:
+                        type: string
+                      name:
+                        type: string
+                    required:
+                    - key
+                    - name
                     type: object
                   persistentVolumeClaim:
                     properties:
@@ -172,7 +160,7 @@ spec:
                     - remote
                     type: object
                 required:
-                - password
+                - passwordSecretRef
                 type: object
               retention:
                 nullable: true

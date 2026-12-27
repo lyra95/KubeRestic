@@ -1,11 +1,8 @@
-use crate::access::SHARED_PASSWORD_SECRET;
-use crate::api::{Password, Repository, RepositoryBackend};
+use crate::api::{Repository, RepositoryBackend};
 use anyhow::{Context, Result, ensure};
-use k8s_openapi::api::core::v1::Secret;
-use kube::{Api, Client};
-use std::{env, fs, io::Write, path::Path};
+use std::{fs, io::Write, path::Path};
 
-pub async fn prepare(client: Client, repo: &Repository) -> Result<()> {
+pub fn prepare(repo: &Repository) -> Result<()> {
     let output = Path::new("/credentials");
     if matches!(repo.backend, RepositoryBackend::Rclone { .. }) {
         copy_input(
@@ -13,35 +10,12 @@ pub async fn prepare(client: Client, repo: &Repository) -> Result<()> {
             &output.join("rclone.conf"),
         )?;
     }
-    let password = output.join("password");
-    match repo.password {
-        Password::SecretRef(_) => copy_input(Path::new("/keys/password"), &password)
-            .context("cannot read configured Restic password"),
-        Password::Shared(_) => write_shared_password(client, &password).await,
-    }
-}
-
-async fn write_shared_password(client: Client, output: &Path) -> Result<()> {
-    let namespace = env::var("OPERATOR_NAMESPACE")?;
-    let secrets: Api<Secret> = Api::namespaced(client, &namespace);
-    let secret = secrets
-        .get(SHARED_PASSWORD_SECRET)
-        .await
-        .context("cannot read shared repository password")?;
-    let bytes = secret
-        .data
-        .as_ref()
-        .and_then(|data| data.get("restic-password"))
-        .with_context(|| format!("missing restic-password in {SHARED_PASSWORD_SECRET}"))?;
-    write_input(output, &bytes.0)
+    copy_input(Path::new("/keys/password"), &output.join("password"))
+        .context("cannot read configured Restic password")
 }
 
 fn copy_input(source: &Path, output: &Path) -> Result<()> {
     let bytes = fs::read(source).with_context(|| format!("cannot read {}", source.display()))?;
-    write_input(output, &bytes)
-}
-
-fn write_input(output: &Path, bytes: &[u8]) -> Result<()> {
     ensure!(
         !bytes.is_empty(),
         "empty credential for {}",
@@ -54,7 +28,7 @@ fn write_input(output: &Path, bytes: &[u8]) -> Result<()> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    options.open(output)?.write_all(bytes)?;
+    options.open(output)?.write_all(&bytes)?;
     Ok(())
 }
 

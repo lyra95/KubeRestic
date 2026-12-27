@@ -1,4 +1,4 @@
-use crate::api::{BackupPlan, ConfigFile, Password, RepositoryBackend, SecretKey};
+use crate::api::{BackupPlan, ConfigFile, RepositoryBackend, SecretKey};
 use anyhow::{Context, Result, ensure};
 use kube::ResourceExt;
 
@@ -112,9 +112,7 @@ impl Settings {
             );
         }
         let repo = &spec.repository;
-        if let Password::SecretRef(password) = &repo.password {
-            check_secret(password)?;
-        }
+        check_secret(&repo.password_secret_ref)?;
         match &repo.backend {
             RepositoryBackend::Rclone {
                 remote: alias,

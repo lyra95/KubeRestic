@@ -1,6 +1,6 @@
 # Run your first backup
 
-Back up one text file without stopping its reader. Use a fresh test cluster with the [operator installed](installation.md) and no existing `demo` namespace or `kuberestic-system/kuberestic-credentials` Secret. The example uses the default repository root.
+Back up one text file without stopping its reader. Use a fresh test cluster with the [operator installed](installation.md) and no existing `demo` namespace. The example uses the default repository root.
 
 ## 1. Prepare the node
 
@@ -20,14 +20,12 @@ openssl rand -hex 32 > "$RESTIC_PASSWORD_FILE"
 restic init
 ```
 
-Keep the password in a secure location outside the cluster. This walkthrough grants the demo worker access to all keys in the [shared Secret](repositories.md). Only grant access to trusted namespaces. Run the next command from a trusted shell with access to the password file and the correct kubeconfig. Adjust the local file path if you use a different machine.
+Keep the password in a secure location outside the cluster. Run the next command from a trusted shell with access to the password file and the correct kubeconfig. Adjust the local file path if you use a different machine.
 
 ```sh
 kubectl create namespace demo
 kubectl -n demo apply -f deploy/worker/rbac.yaml
-kubectl -n kuberestic-system create rolebinding kuberestic-worker-demo \
-  --role=kuberestic-credentials --serviceaccount=demo:kuberestic-worker
-kubectl -n kuberestic-system create secret generic kuberestic-credentials \
+kubectl -n demo create secret generic backup-password \
   --from-file=restic-password=/root/restic-demo.password
 ```
 
@@ -97,8 +95,9 @@ spec:
       image: busybox:1.38.0
       command: ["test", "-s", "/source/note.txt"]
   repository:
-    password:
-      shared: true
+    passwordSecretRef:
+      name: backup-password
+      key: restic-password
     hostPath:
       path: /srv/backups/demo/archive
       nodeName: worker-1

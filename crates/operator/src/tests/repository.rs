@@ -1,5 +1,5 @@
 use crate::{
-    api::{Operation, Password, Repository, RepositoryBackend, SharedPassword, Source},
+    api::{Operation, Repository, RepositoryBackend, Source},
     controller::jobs::cronjob,
     fixtures::{example, settings},
     source::{Resolved, repositories_overlap},
@@ -7,29 +7,22 @@ use crate::{
 use serde_json::json;
 
 #[test]
-fn password_requires_explicit_shared_access_or_one_secret() {
+fn repository_requires_a_password_secret_name_and_key() {
     let mut repo = json!({"persistentVolumeClaim":{"claimName":"backups"}});
     assert!(serde_json::from_value::<Repository>(repo.clone()).is_err());
-    let secret = json!({"name":"backup","key":"password"});
     for password in [
         json!(null),
         json!({}),
-        json!({"shared":false}),
-        json!({"shared":"true"}),
-        json!({"shared":true,"secretRef":secret}),
-        json!({"secretRef":{"name":"backup"}}),
+        json!({"shared":true}),
+        json!({"name":"backup"}),
+        json!({"key":"password"}),
+        json!({"name":"backup","key":"password","namespace":"other"}),
     ] {
-        repo["password"] = password;
+        repo["passwordSecretRef"] = password;
         assert!(serde_json::from_value::<Repository>(repo.clone()).is_err());
     }
-    for password in [json!({"shared":true}), json!({"secretRef":secret})] {
-        repo["password"] = password;
-        let parsed = serde_json::from_value::<Repository>(repo.clone()).unwrap();
-        assert_eq!(
-            serde_json::to_value(parsed.password).unwrap(),
-            repo["password"]
-        );
-    }
+    repo["passwordSecretRef"] = json!({"name":"backup","key":"password"});
+    assert!(serde_json::from_value::<Repository>(repo).is_ok());
 }
 
 #[test]
@@ -42,15 +35,14 @@ fn exactly_one_backend_is_required() {
             "rclone": {"remote":"offsite","path":"backups","config":{"hostPath":"/etc/rclone.conf"}}
         }),
     ] {
-        invalid["password"] = json!({"shared":true});
+        invalid["passwordSecretRef"] = json!({"name":"backup","key":"password"});
         assert!(serde_json::from_value::<Repository>(invalid).is_err());
     }
 }
 
 #[test]
 fn rclone_requires_exactly_one_config_source() {
-    let mut repo =
-        json!({"password":{"shared":true},"rclone":{"remote":"offsite","path":"archive"}});
+    let mut repo = json!({"passwordSecretRef":{"name":"backup","key":"password"},"rclone":{"remote":"offsite","path":"archive"}});
     assert!(serde_json::from_value::<Repository>(repo.clone()).is_err());
     for config in [
         json!(null),
@@ -181,7 +173,7 @@ fn host_repository_pins_a_pvc_source_to_its_node() {
 fn rclone_uses_remote_and_relative_path_without_changing_credentials() {
     let plan = example("advanced/remote-storage");
     let mut other = plan.clone();
-    other.spec.repository.password = Password::Shared(SharedPassword);
+    other.spec.repository.password_secret_ref.name = "other".into();
     let RepositoryBackend::Rclone { config, .. } = &mut other.spec.repository.backend else {
         panic!()
     };

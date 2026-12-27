@@ -1,5 +1,5 @@
 use crate::{
-    api::{ConfigFile, Password, Repository, RepositoryBackend, SecretKey, SharedPassword},
+    api::{ConfigFile, Repository, RepositoryBackend, SecretKey},
     fixtures::{example, settings},
 };
 
@@ -36,17 +36,10 @@ fn rejects_unsafe_repository_paths_and_invalid_secret_references() {
         key: "rclone.conf".into(),
     });
     cfg.check(&p).unwrap();
-    p.spec.repository.password = Password::SecretRef(SecretKey {
-        name: "other".into(),
-        key: "password".into(),
-    });
-    cfg.check(&p).unwrap();
-    let Password::SecretRef(secret) = &mut p.spec.repository.password else {
-        panic!()
-    };
-    secret.name = "other/secret".into();
+    p.spec.repository.password_secret_ref.name = "other/secret".into();
     assert!(cfg.check(&p).is_err());
-    p.spec.repository.password = Password::Shared(SharedPassword);
+    p.spec.repository.password_secret_ref.name = "other".into();
+    cfg.check(&p).unwrap();
     let RepositoryBackend::Rclone { path, .. } = &mut p.spec.repository.backend else {
         panic!()
     };

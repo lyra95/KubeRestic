@@ -17,7 +17,7 @@ The [admission webhook](admission.md) always runs. The Deployment uses `--self-s
 
 The controller exits on an invalid namespace, malformed worker image reference, invalid start timeout or invalid storage path. Use absolute paths below `/` without trailing slashes, empty components, `.` or `..`. The worker checks the actual node filesystem at run time. Before exiting on a configuration error in the cluster, the controller attempts to abort interrupted runs and restore workloads that still carry the matching stop marker. This requires API access. Verify recovery before changing controller settings.
 
-Omit `RCLONE_CONFIG_PATH` to disable node files. The Telegram volume separately references `backup-credentials`. Keep it separate from the shared worker Secret. If you change the operator namespace, update the RoleBindings and ServiceAccount subjects accordingly.
+Omit `RCLONE_CONFIG_PATH` to disable node files. The Telegram volume separately references `backup-credentials`. If you change the operator namespace, update the RoleBindings and ServiceAccount subjects accordingly.
 
 ## Access granted by the manifests
 
@@ -25,9 +25,9 @@ Before serving admission requests, the controller lists BackupPlan metadata and 
 
 The controller can get and delete Jobs across namespaces. It uses these permissions to clean up [stalled scheduled workers](troubleshooting.md#worker-start-timeout).
 
-The controller creates SubjectAccessReviews for the worker identity and its ServiceAccount groups. It checks access to this plan and, only when the shared password is needed, the named credentials Secret. This authorizes the controller to query permissions for other identities. It does not grant access to Secret contents.
+The controller creates SubjectAccessReviews for the worker identity and its ServiceAccount groups. It checks whether the worker can read this plan. This authorizes the controller to query permissions for other identities. It does not grant access to Secret contents.
 
-By default, install `deploy/worker/rbac.yaml` in each plan namespace. The RoleBinding grants the local `kuberestic-worker` ServiceAccount only `get` on BackupPlans there. For the shared password, bind that ServiceAccount to the `kuberestic-credentials` Role in the controller namespace as shown in the [first backup](first-backup.md). This grants `get` on that single Secret. Workers mount explicit Secret references from the plan namespace without additional API permissions. Plan authors can select Secret keys in their namespace for the worker to mount. Restrict plan creation and updates to administrators trusted with those Secrets. Keep Telegram credentials in the controller namespace.
+By default, install `deploy/worker/rbac.yaml` in each plan namespace. The RoleBinding grants the local `kuberestic-worker` ServiceAccount only `get` on BackupPlans there. Workers mount explicit Secret references from the plan namespace without additional API permissions. Plan authors can select Secret keys in their namespace for the worker to mount. Restrict plan creation and updates to administrators trusted with those Secrets. Keep Telegram credentials in the controller namespace.
 
 ## Trust boundaries
 
@@ -35,8 +35,8 @@ The operator excludes its own namespace and names beginning with `kube-`. It tru
 
 When upgrading from the shared worker namespace, pause plans and finish recovery with the old controller first. Remove old plans and verify their CronJobs are gone before replacing the CRD. Remove obsolete worker bindings, configure namespace credentials, and recreate plans using the new schema. Keep the original passwords and repository data.
 
-Follow the [password migration steps](repositories.md#upgrade-existing-plans) for every existing plan. The controller no longer uses `CREDENTIAL_SECRET` or `RCLONE_CONFIG_SECRET` to restrict names. Review who can edit plans before upgrading. To adopt the shared password, first configure the Secret and the [per-namespace binding](repositories.md#shared-credentials). Verify that the shared password opens each repository before switching to `repository.password.shared: true`.
+Follow the [password migration steps](repositories.md#upgrade-existing-plans) for every existing plan. The controller no longer uses `CREDENTIAL_SECRET` or `RCLONE_CONFIG_SECRET` to restrict names. Review who can edit plans before upgrading.
 
 ## Automatic worker access
 
-For trusted namespaces, grant the controller the `kuberestic-worker-provisioner` ClusterRole through a RoleBinding in each namespace and set `MANAGED_WORKER_NAMESPACES` to their comma-separated names. The controller creates `kuberestic-worker.<plan>` as a ServiceAccount and RoleBinding owned by that plan. Grant access to the shared password separately for each account. Removing approval blocks previously managed plans. To return to manual access, pause and drain all plans first, restore manual grants, then move the namespace to `ROLLBACK_WORKER_NAMESPACES` until every plan clears `status.managedWorker`. See the [installation and migration steps](https://github.com/lyra95/KubeRestic/blob/main/docs/worker-access.md).
+For trusted namespaces, grant the controller the `kuberestic-worker-provisioner` ClusterRole through a RoleBinding in each namespace and set `MANAGED_WORKER_NAMESPACES` to their comma-separated names. The controller creates `kuberestic-worker.<plan>` as a ServiceAccount and RoleBinding owned by that plan. Removing approval blocks previously managed plans. To return to manual access, pause and drain all plans first, restore manual grants, then move the namespace to `ROLLBACK_WORKER_NAMESPACES` until every plan clears `status.managedWorker`. See the [installation and migration steps](https://github.com/lyra95/KubeRestic/blob/main/docs/worker-access.md).

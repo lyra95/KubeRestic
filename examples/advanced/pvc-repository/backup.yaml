@@ -9,8 +9,9 @@ spec:
     persistentVolumeClaim:
       claimName: website
   repository:
-    password:
-      shared: true
+    passwordSecretRef:
+      name: backup-password
+      key: restic-password
     persistentVolumeClaim:
       claimName: backups
       subPath: websites/nginx
