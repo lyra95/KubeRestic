@@ -50,7 +50,9 @@ k kustomize deploy/ |
 k wait --for=condition=Established crd/backupplans.kuberestic.io --timeout=60s
 k -n kuberestic-system rollout status deployment/kuberestic-controller --timeout=120s
 k create namespace sample
+sample apply -f deploy/plan/rbac.yaml
 sample apply -f deploy/worker/rbac.yaml
+sample apply -f e2e/kind/backup-rbac.yaml
 sample create secret generic backup-password --from-literal=restic-password=test1234
 sample apply -f e2e/kind/fixtures.yaml
 sample wait --for=condition=Ready pod/verifier --timeout=120s

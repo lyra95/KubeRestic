@@ -56,7 +56,7 @@ Start with the [basic plan](examples/basic/backup.yaml) above. Each [advanced ex
 ## Before you install
 
 - **Scope** — The current image targets Linux amd64. Block volumes and ReadWriteOncePod claims are unsupported.
-- **Access** — The controller can patch Deployments and StatefulSets cluster-wide and create CronJobs. Plans can read host data and write to host staging directories. Only trusted administrators should be able to write plans. Review [permissions](reference/controller.md) before installation.
+- **Access** — Grant the controller CronJob access in each plan namespace and patch access to each named workload that backups must stop. Plans can read host data and write to host staging directories. Only trusted administrators should be able to write plans. Review [permissions](reference/controller.md) before installation.
 - **Recovery** — Test an isolated restore before relying on a new plan. A repository on the source disk shares its failure risk.
 
 ## Contributing

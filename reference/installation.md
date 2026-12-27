@@ -11,7 +11,7 @@ kubectl get nodes -L kubernetes.io/hostname
 
 Confirm you selected the intended cluster. Record the node name for hostPath scheduling. The project targets Kubernetes 1.37 and uses CronJob time zones.
 
-Review [controller permissions](controller.md). Installing the included RBAC grants cluster-wide Deployment and StatefulSet patch access. Keep the controller at one replica.
+Review [controller permissions](controller.md). Enable each plan namespace separately. Grant workload access only for the named Deployments and StatefulSets that the controller must stop and restart. Keep the controller at one replica.
 
 ## 2. Build the image
 

@@ -11,6 +11,8 @@ kubectl kustomize examples/advanced/validation
 
 Schedules are active as soon as you apply a plan. Each plan selects a [Restic password](../reference/repositories.md) with `repository.passwordSecretRef`. Create the `backup-password` Secret with a `restic-password` key in the plan namespace unless the example specifies another name or key. Supply the namespace, [worker access and credentials](../reference/first-backup.md), source and initialized Restic repository before applying a plan. Adjust the node name, paths and schedules for your cluster. For a hostPath repository, the repository path must follow `<root>/<namespace>/<plan>`.
 
+Apply `deploy/plan/rbac.yaml` and `deploy/worker/rbac.yaml` with `kubectl -n <namespace> apply -f` in each plan namespace first. The Deployment and StatefulSet examples include a `backup-rbac.yaml` that grants the controller access to the named workload. Review the Role and RoleBinding before applying the example. If you change the workload name, update both `resourceNames` and `scaleDown.name`. If you move the controller, update its ServiceAccount namespace in each binding.
+
 ## Advanced
 
 ### [PVC repository](advanced/pvc-repository/backup.yaml)

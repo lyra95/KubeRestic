@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 
+identity=system:serviceaccount:kuberestic-system:kuberestic-controller
+sample auth can-i patch statefulsets.apps/writer --as="$identity" --quiet
+sample auth can-i create cronjobs.batch --as="$identity" --quiet
+for denied in "sample patch statefulsets.apps/other" "sample patch deployments.apps/writer" "default patch statefulsets.apps/writer" "default create cronjobs.batch"; do
+    read -r ns verb resource <<<"$denied"
+    [[ $(k -n "$ns" auth can-i "$verb" "$resource" --as="$identity") == no ]]
+done
+
 # Require the specific admission denial, not just a failed API call.
 sample patch sts writer --type=merge -p '{"spec":{"persistentVolumeClaimRetentionPolicy":{"whenScaled":"Delete"}}}'
 if sample create --dry-run=server -f e2e/kind/plan.yaml 2>"$tmp/denial"; then
