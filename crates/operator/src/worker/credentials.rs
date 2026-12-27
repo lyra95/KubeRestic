@@ -1,5 +1,5 @@
 use crate::access::SHARED_PASSWORD_SECRET;
-use crate::api::{Repository, RepositoryBackend};
+use crate::api::{Password, Repository, RepositoryBackend};
 use anyhow::{Context, Result, ensure};
 use k8s_openapi::api::core::v1::Secret;
 use kube::{Api, Client};
@@ -14,9 +14,14 @@ pub async fn prepare(client: Client, repo: &Repository) -> Result<()> {
         )?;
     }
     let password = output.join("password");
-    if repo.password_secret_ref.is_some() {
-        return copy_input(Path::new("/keys/password"), &password);
+    match repo.password {
+        Password::SecretRef(_) => copy_input(Path::new("/keys/password"), &password)
+            .context("cannot read configured Restic password"),
+        Password::Shared(_) => write_shared_password(client, &password).await,
     }
+}
+
+async fn write_shared_password(client: Client, output: &Path) -> Result<()> {
     let namespace = env::var("OPERATOR_NAMESPACE")?;
     let secrets: Api<Secret> = Api::namespaced(client, &namespace);
     let secret = secrets
@@ -28,7 +33,7 @@ pub async fn prepare(client: Client, repo: &Repository) -> Result<()> {
         .as_ref()
         .and_then(|data| data.get("restic-password"))
         .with_context(|| format!("missing restic-password in {SHARED_PASSWORD_SECRET}"))?;
-    write_input(&password, &bytes.0)
+    write_input(output, &bytes.0)
 }
 
 fn copy_input(source: &Path, output: &Path) -> Result<()> {

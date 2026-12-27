@@ -18,6 +18,8 @@ spec:
     staging:
       method: Copy
   repository:
+    password:
+      shared: true
     rclone:
       remote: offsite
       path: backups/wordpress

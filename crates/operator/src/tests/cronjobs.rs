@@ -238,8 +238,8 @@ fn remote_credentials_are_selected_independently() {
         if password {
             plan.spec
                 .repository
-                .password_secret_ref
-                .clone_from(&overrides.password_secret_ref);
+                .password
+                .clone_from(&overrides.password);
         }
         cfg.check(&plan).unwrap();
         let (_, job) = cronjob(

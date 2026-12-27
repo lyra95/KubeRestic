@@ -1,4 +1,7 @@
-use crate::{Settings, api::BackupPlan};
+use crate::{
+    Settings,
+    api::{BackupPlan, Password},
+};
 use anyhow::{Context, Result, ensure};
 use k8s_openapi::{
     api::{
@@ -211,7 +214,7 @@ async fn inspect(
         )
         .await?;
     }
-    if plan.spec.repository.password_secret_ref.is_none() {
+    if matches!(plan.spec.repository.password, Password::Shared(_)) {
         require_read(
             &reviews,
             &mut review,

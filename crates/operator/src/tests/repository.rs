@@ -1,5 +1,5 @@
 use crate::{
-    api::{Operation, Repository, RepositoryBackend, Source},
+    api::{Operation, Password, Repository, RepositoryBackend, SharedPassword, Source},
     controller::jobs::cronjob,
     fixtures::{example, settings},
     source::{Resolved, repositories_overlap},
@@ -7,8 +7,34 @@ use crate::{
 use serde_json::json;
 
 #[test]
+fn password_requires_explicit_shared_access_or_one_secret() {
+    let mut repo = json!({"persistentVolumeClaim":{"claimName":"backups"}});
+    assert!(serde_json::from_value::<Repository>(repo.clone()).is_err());
+    let secret = json!({"name":"backup","key":"password"});
+    for password in [
+        json!(null),
+        json!({}),
+        json!({"shared":false}),
+        json!({"shared":"true"}),
+        json!({"shared":true,"secretRef":secret}),
+        json!({"secretRef":{"name":"backup"}}),
+    ] {
+        repo["password"] = password;
+        assert!(serde_json::from_value::<Repository>(repo.clone()).is_err());
+    }
+    for password in [json!({"shared":true}), json!({"secretRef":secret})] {
+        repo["password"] = password;
+        let parsed = serde_json::from_value::<Repository>(repo.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(parsed.password).unwrap(),
+            repo["password"]
+        );
+    }
+}
+
+#[test]
 fn exactly_one_backend_is_required() {
-    for invalid in [
+    for mut invalid in [
         json!({}),
         json!({"uri":"/srv/backups/demo/archive"}),
         json!({
@@ -16,13 +42,15 @@ fn exactly_one_backend_is_required() {
             "rclone": {"remote":"offsite","path":"backups","config":{"hostPath":"/etc/rclone.conf"}}
         }),
     ] {
+        invalid["password"] = json!({"shared":true});
         assert!(serde_json::from_value::<Repository>(invalid).is_err());
     }
 }
 
 #[test]
 fn rclone_requires_exactly_one_config_source() {
-    let mut repo = json!({"rclone":{"remote":"offsite","path":"archive"}});
+    let mut repo =
+        json!({"password":{"shared":true},"rclone":{"remote":"offsite","path":"archive"}});
     assert!(serde_json::from_value::<Repository>(repo.clone()).is_err());
     for config in [
         json!(null),
@@ -153,7 +181,7 @@ fn host_repository_pins_a_pvc_source_to_its_node() {
 fn rclone_uses_remote_and_relative_path_without_changing_credentials() {
     let plan = example("advanced/remote-storage");
     let mut other = plan.clone();
-    other.spec.repository.password_secret_ref = None;
+    other.spec.repository.password = Password::Shared(SharedPassword);
     let RepositoryBackend::Rclone { config, .. } = &mut other.spec.repository.backend else {
         panic!()
     };

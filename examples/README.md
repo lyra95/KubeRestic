@@ -9,7 +9,7 @@ kubectl kustomize examples/basic
 kubectl kustomize examples/advanced/validation
 ```
 
-Schedules are active as soon as you apply a plan. Plans use the [shared Restic password](../reference/repositories.md) unless they specify `passwordSecretRef`. Supply the namespace, [worker access and credentials](../reference/first-backup.md), source and initialized Restic repository before applying a plan. Adjust the node name, paths and schedules for your cluster. For a hostPath repository, the repository path must follow `<root>/<namespace>/<plan>`.
+Schedules are active as soon as you apply a plan. Each plan selects a [Restic password](../reference/repositories.md) with `password.shared: true` or `password.secretRef`. Supply the namespace, [worker access and credentials](../reference/first-backup.md), source and initialized Restic repository before applying a plan. Adjust the node name, paths and schedules for your cluster. For a hostPath repository, the repository path must follow `<root>/<namespace>/<plan>`.
 
 ## Advanced
 

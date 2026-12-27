@@ -32,6 +32,8 @@ spec:
       path: /srv/apps/demo/data
       nodeName: worker-1
   repository:
+    password:
+      shared: true
     hostPath:
       path: /srv/backups/demo/archive
       nodeName: worker-1

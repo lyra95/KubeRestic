@@ -36,7 +36,7 @@ sample apply -f deploy/worker/rbac.yaml
 k -n kuberestic-system delete rolebinding kuberestic-worker-sample
 expect_denial '{}' 'cannot get secrets kuberestic-system/kuberestic-credentials'
 sample patch --local -f e2e/kind/plan.yaml --type=merge -o yaml \
-    -p '{"spec":{"repository":{"passwordSecretRef":{"name":"local","key":"password"}}}}' |
+    -p '{"spec":{"repository":{"password":{"shared":null,"secretRef":{"name":"local","key":"password"}}}}}' |
     sample create --dry-run=server -f -
 grant_defaults
 [[ -z $(sample get cronjobs -o name) ]]

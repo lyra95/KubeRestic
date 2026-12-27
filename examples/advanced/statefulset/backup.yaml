@@ -24,6 +24,8 @@ spec:
       image: busybox:1.38.0
       command: ["test", "-s", "/source/PG_VERSION"]
   repository:
+    password:
+      shared: true
     rclone:
       remote: offsite
       path: backups/postgres

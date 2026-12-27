@@ -59,6 +59,30 @@ async fn stale_resource_version_cannot_overwrite_controller_changes() {
 }
 
 #[tokio::test]
+async fn repository_requires_one_explicit_password_source() {
+    let fixture = Fixture::start().await;
+    for password in [
+        json!(null),
+        json!({"secretRef":null}),
+        json!({"shared":true}),
+        json!({"secretRef":null,"shared":false}),
+    ] {
+        let error = fixture
+            .patch(json!({"spec":{"repository":{"password":password}}}))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&error, kube::Error::Api(e) if e.code == 422),
+            "{error}"
+        );
+    }
+    fixture
+        .patch(json!({"spec":{"repository":{"password":{"secretRef":null,"shared":true}}}}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn repository_requires_exactly_one_backend() {
     let fixture = Fixture::start().await;
     for patch in [

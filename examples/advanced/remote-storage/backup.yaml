@@ -9,9 +9,10 @@ spec:
     persistentVolumeClaim:
       claimName: website
   repository:
-    passwordSecretRef:
-      name: website-credentials
-      key: password
+    password:
+      secretRef:
+        name: website-credentials
+        key: password
     rclone:
       remote: offsite
       path: backups/nginx/website

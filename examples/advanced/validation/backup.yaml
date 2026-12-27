@@ -24,6 +24,8 @@ spec:
             test -d "${page%/*}/assets"
           done
   repository:
+    password:
+      shared: true
     hostPath:
       path: /srv/backups/nginx/sites
       nodeName: worker-1

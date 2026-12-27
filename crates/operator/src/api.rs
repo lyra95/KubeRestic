@@ -170,7 +170,32 @@ impl Strategy {
 pub struct Repository {
     #[serde(flatten)]
     pub backend: RepositoryBackend,
-    pub password_secret_ref: Option<SecretKey>,
+    pub password: Password,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Password {
+    Shared(#[schemars(with = "bool", extend("enum" = [true]))] SharedPassword),
+    SecretRef(SecretKey),
+}
+
+#[derive(Deserialize, Serialize, Clone, Copy, Debug)]
+#[serde(try_from = "bool", into = "bool")]
+pub struct SharedPassword;
+
+impl TryFrom<bool> for SharedPassword {
+    type Error = &'static str;
+
+    fn try_from(value: bool) -> Result<Self, Self::Error> {
+        value.then_some(Self).ok_or("password.shared must be true")
+    }
+}
+
+impl From<SharedPassword> for bool {
+    fn from(_: SharedPassword) -> Self {
+        true
+    }
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, JsonSchema)]

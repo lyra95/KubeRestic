@@ -1,4 +1,4 @@
-use crate::api::{BackupPlan, ConfigFile, RepositoryBackend, SecretKey};
+use crate::api::{BackupPlan, ConfigFile, Password, RepositoryBackend, SecretKey};
 use anyhow::{Context, Result, ensure};
 use kube::ResourceExt;
 
@@ -112,7 +112,7 @@ impl Settings {
             );
         }
         let repo = &spec.repository;
-        if let Some(password) = &repo.password_secret_ref {
+        if let Password::SecretRef(password) = &repo.password {
             check_secret(password)?;
         }
         match &repo.backend {

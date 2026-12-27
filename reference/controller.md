@@ -35,7 +35,7 @@ The operator excludes its own namespace and names beginning with `kube-`. It tru
 
 When upgrading from the shared worker namespace, pause plans and finish recovery with the old controller first. Remove old plans and verify their CronJobs are gone before replacing the CRD. Remove obsolete worker bindings, configure namespace credentials, and recreate plans using the new schema. Keep the original passwords and repository data.
 
-Existing plans with explicit Secret references keep using them. The controller no longer uses `CREDENTIAL_SECRET` or `RCLONE_CONFIG_SECRET` to restrict names. Review who can edit plans before upgrading. To adopt the shared password, first configure the Secret and the [per-namespace binding](repositories.md#shared-credentials). Verify that the shared password opens each repository before removing the corresponding overrides.
+Follow the [password migration steps](repositories.md#upgrade-existing-plans) for every existing plan. The controller no longer uses `CREDENTIAL_SECRET` or `RCLONE_CONFIG_SECRET` to restrict names. Review who can edit plans before upgrading. To adopt the shared password, first configure the Secret and the [per-namespace binding](repositories.md#shared-credentials). Verify that the shared password opens each repository before switching to `repository.password.shared: true`.
 
 ## Automatic worker access
 

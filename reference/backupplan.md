@@ -21,7 +21,8 @@ All paths below are relative to `spec`.
 | `jobTimeoutSeconds`                                        | 1 to 4294967295. Each backup, prune and check Job defaults to a 24-hour limit (86400 seconds).                  |
 | `strategy.quiesce.scaleDown`                               | Requires kind (Deployment or StatefulSet), name, and maxDowntime (1s through 24h).                              |
 | `strategy.staging`                                         | Requires method Copy. Optional volume selects emptyDir (default), hostPath, persistentVolumeClaim or ephemeral. |
-| `repository.passwordSecretRef`                             | A Secret `name` and `key` in the plan namespace. Omit for the [shared password](repositories.md).               |
+| `repository.password.shared`                               | Set to `true` for the [shared password](repositories.md). Choose exactly one password source.                   |
+| `repository.password.secretRef`                            | A Secret `name` and `key` in the plan namespace.                                                                |
 | `repository.rclone.config.hostPath`                        | Existing approved configuration file.                                                                           |
 | `repository.rclone.config.secretRef`                       | A Secret `name` and `key` in the plan namespace. Set exactly one of `hostPath` and `secretRef` for rclone.      |
 | `hooks.preBackup.image`                                    | Image for the optional [pre-backup hook](sources.md#reject-a-bad-source-early).                                 |

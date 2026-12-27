@@ -8,21 +8,25 @@ Each plan owns one Restic repository. Choose exactly one storage backend under `
 | `persistentVolumeClaim` | `claimName`                | `subPath`       |
 | `rclone`                | `remote`, `path`, `config` | None            |
 
-All three accept `repository.passwordSecretRef`. KubeRestic uses rclone for all remote storage. Direct Restic backend addresses such as `s3:` and `sftp:` are unsupported.
+Every backend requires `repository.password`. Choose exactly one source. Set `shared: true` to use the controller namespace Secret or set `secretRef` to a Secret name and key in the plan namespace. The API rejects an empty password selection, `shared: false` and plans that specify both sources. KubeRestic uses rclone for all remote storage. Direct Restic backend addresses such as `s3:` and `sftp:` are unsupported.
 
 Initialize a new repository once, before enabling the plan. For an existing repository, verify access with `restic snapshots` using the original password.
 
 The controller rejects identical or nested repository paths on the same node, namespaced claim, or rclone remote name, including suspended plans. Two rclone aliases can still point to the same storage, so check the underlying location too.
 
-## Upgrade plans that use `repository.uri`
+## Upgrade existing plans
 
-Save the original plan manifests before upgrading the CRD and controller. Pause the plans, wait for active Jobs to finish, and remove the old plans while the old controller can still process their finalizers. Keep the repositories and credentials.
+Before replacing the CRD and controller, save the plan manifests, suspend the plans and wait for active Jobs and workload recovery to finish. Delete the old plans while the old controller can still process their finalizers. Keep the original passwords and repository data.
 
-For a node directory, copy the old path to `hostPath.path` and set `hostPath.nodeName` to the node holding the data. For `rclone:offsite:backups/demo/archive`, set `rclone.remote` to `offsite` and `rclone.path` to `backups/demo/archive`. Preserve any password and config overrides. Apply the updated plans after the upgrade and verify the existing snapshots before resuming schedules.
+In each saved manifest, move `repository.passwordSecretRef` to `repository.password.secretRef`. If the plan used the shared password, set `repository.password.shared: true`. Check the [rclone configuration](#remote-repository) as well. Recreate the suspended plans after upgrading and verify access to existing snapshots before resuming schedules.
+
+### Plans that use `repository.uri`
+
+For a node directory, copy the old path to `hostPath.path` and set `hostPath.nodeName` to the node holding the data. For `rclone:offsite:backups/demo/archive`, set `rclone.remote` to `offsite` and `rclone.path` to `backups/demo/archive`.
 
 ## Shared credentials
 
-When `repository.passwordSecretRef` is absent, the worker reads `restic-password` from the `kuberestic-credentials` Secret in the controller namespace. Store only the Restic password in this Secret.
+When `repository.password.shared` is `true`, the worker reads `restic-password` from the `kuberestic-credentials` Secret in the controller namespace. Store only the Restic password in this Secret.
 
 ```sh
 kubectl -n kuberestic-system create secret generic kuberestic-credentials \
@@ -37,7 +41,7 @@ kubectl -n kuberestic-system create rolebinding kuberestic-worker-demo \
   --role=kuberestic-credentials --serviceaccount=demo:kuberestic-worker
 ```
 
-The binding grants access to the **entire Secret**. Anyone able to run Pods as that ServiceAccount can access every key. Setting `passwordSecretRef` does not revoke this permission. For isolated namespaces, omit the second command and supply a local password Secret. Remove the binding before deleting or reusing a namespace.
+The binding grants access to the **entire Secret**. Anyone able to run Pods as that ServiceAccount can access every key. Setting `password.secretRef` does not revoke this permission. For isolated namespaces, omit the second command and supply a local password Secret. Remove the binding before deleting or reusing a namespace.
 
 A missing or invalid local password fails the run. The worker never falls back to the shared password. Each Pod keeps its credentials in a private memory volume. Backup validation prepares credentials and opens the repository with `restic --no-lock cat config` before scanning the source. These two steps share a two-minute timeout. This checks the password and read access. For filesystem repositories and staging, the worker also creates, writes and removes a temporary file before scale-down. Remote writes and permissions on individual files remain untested. The upload uses the validated files even if a Secret changes. Check and prune Jobs resolve the same settings when they start.
 
@@ -45,6 +49,8 @@ A missing or invalid local password fails the run. The worker never falls back t
 
 ```yaml
 repository:
+  password:
+    shared: true
   hostPath:
     path: /srv/backups/demo/archive
     nodeName: worker-1
@@ -56,6 +62,8 @@ The path must equal `<LOCAL_REPOSITORY_ROOT>/<namespace>/<plan-name>`. Create a 
 
 ```yaml
 repository:
+  password:
+    shared: true
   persistentVolumeClaim:
     claimName: backups
     subPath: websites/nginx
@@ -69,7 +77,7 @@ Initialize Restic in the selected directory. Omit `subPath` to use the claim roo
 
 Set exactly one of `rclone.config.secretRef` and `rclone.config.hostPath`. The API rejects plans that omit `config`.
 
-Before upgrading, update every plan that used the shared rclone configuration. Copy the required remote settings into a Secret in the plan namespace or use an approved node file. Set `config` on each plan before upgrading the CRD and controller. Once all old workers have finished, remove `rclone.conf` from `kuberestic-credentials`.
+Before upgrading, update every plan that used the shared rclone configuration. Copy the required remote settings into a Secret in the plan namespace or use an approved node file. Set `config` in each saved manifest. Once all old workers have finished, remove `rclone.conf` from `kuberestic-credentials`.
 
 ### Plan namespace Secrets
 
@@ -86,9 +94,10 @@ Use this fragment under `spec`. Choose a new path or supply the exact path to th
 
 ```yaml
 repository:
-  passwordSecretRef:
-    name: archive-password
-    key: password
+  password:
+    secretRef:
+      name: archive-password
+      key: password
   rclone:
     remote: offsite
     path: backups/demo/archive

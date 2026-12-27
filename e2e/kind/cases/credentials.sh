@@ -10,9 +10,11 @@ spec:
     hostPath:
       path: /srv/backups/sample/archive
       nodeName: $node
-    passwordSecretRef:
-      name: custom-password
-      key: password
+    password:
+      shared: null
+      secretRef:
+        name: custom-password
+        key: password
 " |
     sample create -f -
 sample wait --for=jsonpath='{.status.phase}'=Ready bplan/archive --timeout=90s
@@ -30,7 +32,7 @@ expect_rejection() {
     [[ $(sample get sts writer -o jsonpath='{.spec.replicas}') == 1 ]]
 }
 
-expect_rejection missing-password 'cannot read configured restic-password override'
+expect_rejection missing-password 'cannot read configured Restic password'
 sample create secret generic custom-password --from-literal=password=incorrect
 expect_rejection wrong-password 'cannot open Restic repository'
 

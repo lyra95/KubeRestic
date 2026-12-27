@@ -97,6 +97,8 @@ spec:
       image: busybox:1.38.0
       command: ["test", "-s", "/source/note.txt"]
   repository:
+    password:
+      shared: true
     hostPath:
       path: /srv/backups/demo/archive
       nodeName: worker-1

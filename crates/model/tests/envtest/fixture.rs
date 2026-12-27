@@ -55,10 +55,7 @@ impl Fixture {
         let plans = Api::namespaced(client.clone(), "demo");
         let mut plan = BackupPlan::new(NAME, example("advanced/maintenance").spec);
         plan.spec.suspend = true;
-        plan.spec.repository.password_secret_ref = example("advanced/remote-storage")
-            .spec
-            .repository
-            .password_secret_ref;
+        plan.spec.repository.password = example("advanced/remote-storage").spec.repository.password;
         let created = plans.create(&PostParams::default(), &plan).await.unwrap();
         Self {
             _server: server,
