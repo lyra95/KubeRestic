@@ -13,10 +13,25 @@ fn exactly_one_backend_is_required() {
         json!({"uri":"/srv/backups/demo/archive"}),
         json!({
             "persistentVolumeClaim": {"claimName":"backups"},
-            "rclone": {"remote":"offsite","path":"backups"}
+            "rclone": {"remote":"offsite","path":"backups","config":{"hostPath":"/etc/rclone.conf"}}
         }),
     ] {
         assert!(serde_json::from_value::<Repository>(invalid).is_err());
+    }
+}
+
+#[test]
+fn rclone_requires_exactly_one_config_source() {
+    let mut repo = json!({"rclone":{"remote":"offsite","path":"archive"}});
+    assert!(serde_json::from_value::<Repository>(repo.clone()).is_err());
+    for config in [
+        json!(null),
+        json!({}),
+        json!({"shared":true}),
+        json!({"hostPath":"/etc/rclone.conf","secretRef":{"name":"backup","key":"config"}}),
+    ] {
+        repo["rclone"]["config"] = config;
+        assert!(serde_json::from_value::<Repository>(repo.clone()).is_err());
     }
 }
 
@@ -142,7 +157,7 @@ fn rclone_uses_remote_and_relative_path_without_changing_credentials() {
     let RepositoryBackend::Rclone { config, .. } = &mut other.spec.repository.backend else {
         panic!()
     };
-    *config = None;
+    *config = crate::api::ConfigFile::HostPath(settings().rclone_path);
     assert!(repositories_overlap(&plan, &other));
     let source = Resolved {
         uid: "website-uid".into(),

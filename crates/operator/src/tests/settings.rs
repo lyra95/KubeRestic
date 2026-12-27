@@ -19,11 +19,7 @@ fn plans_cannot_target_system_namespaces_or_qualified_names() {
 }
 
 fn remote_config(repo: &mut Repository) -> &mut ConfigFile {
-    let RepositoryBackend::Rclone {
-        config: Some(config),
-        ..
-    } = &mut repo.backend
-    else {
+    let RepositoryBackend::Rclone { config, .. } = &mut repo.backend else {
         panic!()
     };
     config
@@ -33,15 +29,12 @@ fn remote_config(repo: &mut Repository) -> &mut ConfigFile {
 fn rejects_unsafe_repository_paths_and_invalid_secret_references() {
     let mut p = example("advanced/deployment");
     let cfg = settings();
-    remote_config(&mut p.spec.repository).host_path = Some("/etc/passwd".into());
+    *remote_config(&mut p.spec.repository) = ConfigFile::HostPath("/etc/passwd".into());
     assert!(cfg.check(&p).is_err());
-    *remote_config(&mut p.spec.repository) = ConfigFile {
-        host_path: None,
-        secret_ref: Some(SecretKey {
-            name: "backup-rclone".into(),
-            key: "rclone.conf".into(),
-        }),
-    };
+    *remote_config(&mut p.spec.repository) = ConfigFile::SecretRef(SecretKey {
+        name: "backup-rclone".into(),
+        key: "rclone.conf".into(),
+    });
     cfg.check(&p).unwrap();
     p.spec.repository.password_secret_ref = Some(SecretKey {
         name: "other".into(),

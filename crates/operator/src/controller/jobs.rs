@@ -1,4 +1,6 @@
-use crate::api::{BackupPlan, BackupPlanSpec, Operation, Repository, RepositoryBackend, SecretKey};
+use crate::api::{
+    BackupPlan, BackupPlanSpec, ConfigFile, Operation, Repository, RepositoryBackend, SecretKey,
+};
 use crate::{Settings, source::Resolved};
 use anyhow::{Context, Result};
 use k8s_openapi::api::batch::v1::CronJob;
@@ -137,19 +139,19 @@ fn credential_inputs(repo: &Repository, volumes: &mut Vec<Value>) -> Vec<Value> 
         volumes.push(secret_volume("password", password, "password"));
         inputs.push(json!({ "name": "password", "mountPath": "/keys", "readOnly": true }));
     }
-    if let Some(config) = repo.rclone_config() {
-        let (volume, path) = config.secret_ref.as_ref().map_or_else(
-            || {
-                (
-                    json!({
-                        "name": "rclone",
-                        "hostPath": { "path": config.host_path, "type": "File" }
-                    }),
-                    "/config/rclone.conf",
-                )
-            },
-            |secret| (secret_volume("rclone", secret, "rclone.conf"), "/config"),
-        );
+    if let RepositoryBackend::Rclone { config, .. } = &repo.backend {
+        let (volume, path) = match config {
+            ConfigFile::HostPath(path) => (
+                json!({
+                    "name": "rclone",
+                    "hostPath": { "path": path, "type": "File" }
+                }),
+                "/config/rclone.conf",
+            ),
+            ConfigFile::SecretRef(secret) => {
+                (secret_volume("rclone", secret, "rclone.conf"), "/config")
+            }
+        };
         volumes.push(volume);
         inputs.push(json!({ "name": "rclone", "mountPath": path, "readOnly": true }));
     }
@@ -278,7 +280,7 @@ fn worker_template(
     let mut inputs = credential_inputs(repo, &mut volumes);
     let mut mounts = Vec::new();
     configure_repository(&repo.backend, &mut env, &mut volumes, &mut mounts);
-    if repo.needs_defaults() {
+    if repo.password_secret_ref.is_none() {
         env.push(json!({ "name": "OPERATOR_NAMESPACE", "value": settings.namespace }));
     }
     let credentials = json!({ "name": "credentials", "mountPath": "/credentials" });

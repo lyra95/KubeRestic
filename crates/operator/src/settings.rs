@@ -1,5 +1,5 @@
-use crate::api::{BackupPlan, RepositoryBackend, SecretKey};
-use anyhow::{Context, Result, bail, ensure};
+use crate::api::{BackupPlan, ConfigFile, RepositoryBackend, SecretKey};
+use anyhow::{Context, Result, ensure};
 use kube::ResourceExt;
 
 pub struct Settings {
@@ -129,12 +129,12 @@ impl Settings {
                         && safe_path(path),
                     "unsafe remote name or path"
                 );
-                if let Some(config) = config {
-                    match (&config.host_path, &config.secret_ref) {
-                        (Some(h), None) if !h.is_empty() && *h == self.rclone_path => (),
-                        (None, Some(secret)) => check_secret(secret)?,
-                        _ => bail!("specify one rclone Secret or the approved host path"),
-                    }
+                match config {
+                    ConfigFile::HostPath(path) => ensure!(
+                        !path.is_empty() && *path == self.rclone_path,
+                        "specify the approved rclone host path"
+                    ),
+                    ConfigFile::SecretRef(secret) => check_secret(secret)?,
                 }
             }
             RepositoryBackend::PersistentVolumeClaim { sub_path, .. } => {

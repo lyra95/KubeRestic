@@ -2,11 +2,11 @@
 
 Each plan owns one Restic repository. Choose exactly one storage backend under `spec.repository`.
 
-| Backend                 | Required fields    | Optional fields |
-| ----------------------- | ------------------ | --------------- |
-| `hostPath`              | `path`, `nodeName` | None            |
-| `persistentVolumeClaim` | `claimName`        | `subPath`       |
-| `rclone`                | `remote`, `path`   | `config`        |
+| Backend                 | Required fields            | Optional fields |
+| ----------------------- | -------------------------- | --------------- |
+| `hostPath`              | `path`, `nodeName`         | None            |
+| `persistentVolumeClaim` | `claimName`                | `subPath`       |
+| `rclone`                | `remote`, `path`, `config` | None            |
 
 All three accept `repository.passwordSecretRef`. KubeRestic uses rclone for all remote storage. Direct Restic backend addresses such as `s3:` and `sftp:` are unsupported.
 
@@ -22,12 +22,11 @@ For a node directory, copy the old path to `hostPath.path` and set `hostPath.nod
 
 ## Shared credentials
 
-The worker reads defaults from the `kuberestic-credentials` Secret in the controller namespace. Create it once. Omit the second file if no plan needs shared rclone settings. Keep Telegram and TLS keys separate.
+When `repository.passwordSecretRef` is absent, the worker reads `restic-password` from the `kuberestic-credentials` Secret in the controller namespace. Store only the Restic password in this Secret.
 
 ```sh
 kubectl -n kuberestic-system create secret generic kuberestic-credentials \
-  --from-file=restic-password=/secure/path/password \
-  --from-file=rclone.conf=/secure/path/rclone.conf
+  --from-file=restic-password=/secure/path/password
 ```
 
 Grant the worker access in each trusted plan namespace. For example, after creating the `demo` namespace, run these commands once.
@@ -38,14 +37,9 @@ kubectl -n kuberestic-system create rolebinding kuberestic-worker-demo \
   --role=kuberestic-credentials --serviceaccount=demo:kuberestic-worker
 ```
 
-The binding grants access to the **entire Secret**, including every remote in the config. Anyone able to run Pods as that ServiceAccount can access these values. An override does not revoke this permission. For isolated namespaces, omit the second command and provide all required references locally. Remove the binding before deleting or reusing a namespace.
+The binding grants access to the **entire Secret**. Anyone able to run Pods as that ServiceAccount can access every key. Setting `passwordSecretRef` does not revoke this permission. For isolated namespaces, omit the second command and supply a local password Secret. Remove the binding before deleting or reusing a namespace.
 
-| Plan field                     | Default           | Override                                           |
-| ------------------------------ | ----------------- | -------------------------------------------------- |
-| `repository.passwordSecretRef` | `restic-password` | Secret in the plan namespace                       |
-| `repository.rclone.config`     | `rclone.conf`     | Secret in the plan namespace or approved node file |
-
-The two choices are independent. A missing or invalid override fails the run. The worker never falls back to shared credentials for that field. Each Pod keeps the selected files in a private memory volume. Backup validation prepares credentials and opens the repository with `restic --no-lock cat config` before scanning the source. These two steps share a two-minute timeout. This checks the password and read access. For filesystem repositories and staging, the worker also creates, writes and removes a temporary file before scale-down. Remote writes and permissions on individual files remain untested. The upload uses the validated files even if a Secret changes. Check and prune Jobs resolve the same settings when they start.
+A missing or invalid local password fails the run. The worker never falls back to the shared password. Each Pod keeps its credentials in a private memory volume. Backup validation prepares credentials and opens the repository with `restic --no-lock cat config` before scanning the source. These two steps share a two-minute timeout. This checks the password and read access. For filesystem repositories and staging, the worker also creates, writes and removes a temporary file before scale-down. Remote writes and permissions on individual files remain untested. The upload uses the validated files even if a Secret changes. Check and prune Jobs resolve the same settings when they start.
 
 ## Local directory
 
@@ -73,16 +67,11 @@ Initialize Restic in the selected directory. Omit `subPath` to use the claim roo
 
 ## Remote repository
 
-For shared credentials, define the `offsite` remote in the shared config and set the remote name and relative path.
+Set exactly one of `rclone.config.secretRef` and `rclone.config.hostPath`. The API rejects plans that omit `config`.
 
-```yaml
-repository:
-  rclone:
-    remote: offsite
-    path: backups/demo/archive
-```
+Before upgrading, update every plan that used the shared rclone configuration. Copy the required remote settings into a Secret in the plan namespace or use an approved node file. Set `config` on each plan before upgrading the CRD and controller. Once all old workers have finished, remove `rclone.conf` from `kuberestic-credentials`.
 
-## Plan-specific overrides
+### Plan namespace Secrets
 
 Create a dedicated rclone configuration with an `offsite` remote. Give it access only to the storage needed by your plans. In a trusted shell, create both Secrets from local files.
 

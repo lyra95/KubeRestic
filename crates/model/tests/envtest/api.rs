@@ -63,7 +63,9 @@ async fn repository_requires_exactly_one_backend() {
     let fixture = Fixture::start().await;
     for patch in [
         json!({"hostPath":null}),
-        json!({"rclone":{"remote":"offsite","path":"archive"}}),
+        json!({"rclone":{"remote":"offsite","path":"archive","config":{"hostPath":"/etc/rclone.conf"}}}),
+        json!({"hostPath":null,"rclone":{"remote":"offsite","path":"archive"}}),
+        json!({"hostPath":null,"rclone":{"remote":"offsite","path":"archive","config":{}}}),
         json!({"hostPath":null,"persistentVolumeClaim":{"subPath":"archive"}}),
     ] {
         let error = fixture

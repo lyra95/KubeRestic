@@ -132,13 +132,15 @@ spec:
                   rclone:
                     properties:
                       config:
-                        nullable: true
+                        oneOf:
+                        - required:
+                          - hostPath
+                        - required:
+                          - secretRef
                         properties:
                           hostPath:
-                            nullable: true
                             type: string
                           secretRef:
-                            nullable: true
                             properties:
                               key:
                                 type: string
@@ -154,6 +156,7 @@ spec:
                       remote:
                         type: string
                     required:
+                    - config
                     - path
                     - remote
                     type: object

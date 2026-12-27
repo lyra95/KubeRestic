@@ -191,29 +191,15 @@ pub enum RepositoryBackend {
     Rclone {
         remote: String,
         path: String,
-        config: Option<ConfigFile>,
+        config: ConfigFile,
     },
-}
-
-impl Repository {
-    pub const fn rclone_config(&self) -> Option<&ConfigFile> {
-        match &self.backend {
-            RepositoryBackend::Rclone { config, .. } => config.as_ref(),
-            _ => None,
-        }
-    }
-
-    pub const fn needs_defaults(&self) -> bool {
-        self.password_secret_ref.is_none()
-            || matches!(self.backend, RepositoryBackend::Rclone { config: None, .. })
-    }
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConfigFile {
-    pub host_path: Option<String>,
-    pub secret_ref: Option<SecretKey>,
+pub enum ConfigFile {
+    HostPath(String),
+    SecretRef(SecretKey),
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, JsonSchema)]

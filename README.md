@@ -10,7 +10,7 @@ KubeRestic is a simple, opinionated Kubernetes operator for scheduled Restic bac
 
 Back up an existing `hostPath` directory or a filesystem PVC. Optionally stop a single-replica Deployment or StatefulSet and copy the data to staging before uploading. [Choose a strategy](reference/sources.md).
 
-Store snapshots in a Restic repository on a node directory, a PVC, or an rclone remote. The operator opens existing repositories before stopping workloads. Use [shared credentials or per-plan overrides](reference/repositories.md). Restore files with the [Restic CLI](reference/restore.md).
+Store snapshots in a Restic repository on a node directory, a PVC, or an rclone remote. The operator opens existing repositories before stopping workloads. Use [a shared or per-plan Restic password](reference/repositories.md). Restore files with the [Restic CLI](reference/restore.md).
 
 The controller includes an [admission webhook](reference/admission.md). The default Deployment manages webhook certificates automatically. You can also supply your own TLS Secret.
 

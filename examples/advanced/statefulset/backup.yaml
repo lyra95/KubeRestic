@@ -27,3 +27,7 @@ spec:
     rclone:
       remote: offsite
       path: backups/postgres
+      config:
+        secretRef:
+          name: backup-rclone
+          key: rclone.conf

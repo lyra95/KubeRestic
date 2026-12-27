@@ -233,16 +233,13 @@ fn remote_credentials_are_selected_independently() {
         workload: None,
     };
     let overrides = example("advanced/remote-storage").spec.repository;
-    for (password, config) in [(false, false), (true, false), (false, true), (true, true)] {
+    for password in [false, true] {
         let mut plan = example("advanced/statefulset");
         if password {
             plan.spec
                 .repository
                 .password_secret_ref
                 .clone_from(&overrides.password_secret_ref);
-        }
-        if config {
-            plan.spec.repository.backend.clone_from(&overrides.backend);
         }
         cfg.check(&plan).unwrap();
         let (_, job) = cronjob(
@@ -262,11 +259,14 @@ fn remote_credentials_are_selected_independently() {
             "Memory"
         );
         assert_eq!(volume("password").is_some(), password);
-        assert_eq!(volume("rclone").is_some(), config);
+        assert_eq!(
+            volume("rclone").unwrap()["secret"]["secretName"],
+            "backup-rclone"
+        );
         let validate = &pod["initContainers"][0];
         assert_eq!(
             validate["env"].to_string().contains("OPERATOR_NAMESPACE"),
-            !password || !config
+            !password
         );
         assert!(validate["env"].to_string().contains("rclone:offsite:"));
         assert!(!pod["initContainers"][1].to_string().contains("credentials"));

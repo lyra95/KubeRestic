@@ -1,4 +1,4 @@
-use crate::access::DEFAULTS;
+use crate::access::SHARED_PASSWORD_SECRET;
 use crate::api::{Repository, RepositoryBackend};
 use anyhow::{Context, Result, ensure};
 use k8s_openapi::api::core::v1::Secret;
@@ -6,57 +6,42 @@ use kube::{Api, Client};
 use std::{env, fs, io::Write, path::Path};
 
 pub async fn prepare(client: Client, repo: &Repository) -> Result<()> {
-    let defaults = if repo.needs_defaults() {
-        let namespace = env::var("OPERATOR_NAMESPACE")?;
-        let secrets: Api<Secret> = Api::namespaced(client, &namespace);
-        Some(
-            secrets
-                .get(DEFAULTS)
-                .await
-                .context("cannot read shared repository credentials")?,
-        )
-    } else {
-        None
-    };
     let output = Path::new("/credentials");
-    materialize(
-        defaults.as_ref(),
-        "restic-password",
-        repo.password_secret_ref
-            .as_ref()
-            .map(|_| Path::new("/keys/password")),
-        &output.join("password"),
-    )?;
     if matches!(repo.backend, RepositoryBackend::Rclone { .. }) {
-        materialize(
-            defaults.as_ref(),
-            "rclone.conf",
-            repo.rclone_config()
-                .map(|_| Path::new("/config/rclone.conf")),
+        copy_input(
+            Path::new("/config/rclone.conf"),
             &output.join("rclone.conf"),
         )?;
     }
-    Ok(())
+    let password = output.join("password");
+    if repo.password_secret_ref.is_some() {
+        return copy_input(Path::new("/keys/password"), &password);
+    }
+    let namespace = env::var("OPERATOR_NAMESPACE")?;
+    let secrets: Api<Secret> = Api::namespaced(client, &namespace);
+    let secret = secrets
+        .get(SHARED_PASSWORD_SECRET)
+        .await
+        .context("cannot read shared repository password")?;
+    let bytes = secret
+        .data
+        .as_ref()
+        .and_then(|data| data.get("restic-password"))
+        .with_context(|| format!("missing restic-password in {SHARED_PASSWORD_SECRET}"))?;
+    write_input(&password, &bytes.0)
 }
 
-// Resolve each input independently and freeze it for the lifetime of this Pod.
-fn materialize(
-    defaults: Option<&Secret>,
-    key: &str,
-    local: Option<&Path>,
-    output: &Path,
-) -> Result<()> {
-    let input;
-    let bytes = if let Some(path) = local {
-        input = fs::read(path).with_context(|| format!("cannot read configured {key} override"))?;
-        input.as_slice()
-    } else {
-        &defaults
-            .and_then(|s| s.data.as_ref()?.get(key))
-            .with_context(|| format!("missing {key} in {DEFAULTS}"))?
-            .0
-    };
-    ensure!(!bytes.is_empty(), "empty {key}");
+fn copy_input(source: &Path, output: &Path) -> Result<()> {
+    let bytes = fs::read(source).with_context(|| format!("cannot read {}", source.display()))?;
+    write_input(output, &bytes)
+}
+
+fn write_input(output: &Path, bytes: &[u8]) -> Result<()> {
+    ensure!(
+        !bytes.is_empty(),
+        "empty credential for {}",
+        output.display()
+    );
     let mut options = fs::OpenOptions::new();
     options.create_new(true).write(true);
     #[cfg(unix)]
@@ -71,29 +56,21 @@ fn materialize(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use k8s_openapi::ByteString;
     use tempfile::tempdir;
 
     #[test]
-    fn missing_and_empty_overrides_never_fall_back_to_defaults() {
+    fn config_must_exist_and_be_nonempty_before_it_is_copied() {
         let dir = tempdir().unwrap();
         let output = dir.path().join("output");
         let local = dir.path().join("override");
-        let defaults = Secret {
-            data: Some([("rclone.conf".into(), ByteString(b"shared".to_vec()))].into()),
-            ..Secret::default()
-        };
-        let prepare = |path| materialize(Some(&defaults), "rclone.conf", path, &output);
-        assert!(prepare(Some(&local)).is_err());
+        let prepare = || copy_input(&local, &output);
+        assert!(prepare().is_err());
         fs::write(&local, []).unwrap();
-        assert!(prepare(Some(&local)).is_err());
+        assert!(prepare().is_err());
         assert!(!output.exists());
         fs::write(&local, "custom").unwrap();
-        prepare(Some(&local)).unwrap();
+        prepare().unwrap();
         fs::write(&local, "changed").unwrap();
         assert_eq!(fs::read(&output).unwrap(), b"custom");
-        fs::remove_file(&output).unwrap();
-        prepare(None).unwrap();
-        assert_eq!(fs::read(output).unwrap(), b"shared");
     }
 }

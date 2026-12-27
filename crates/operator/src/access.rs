@@ -11,7 +11,7 @@ use k8s_openapi::{
 use kube::{Api, Client, Resource, ResourceExt, api::PostParams};
 
 pub const WORKER: &str = "kuberestic-worker";
-pub const DEFAULTS: &str = "kuberestic-credentials";
+pub const SHARED_PASSWORD_SECRET: &str = "kuberestic-credentials";
 
 fn managed_name(plan: &BackupPlan) -> Result<String> {
     let name = format!("{WORKER}.{}", plan.name_any());
@@ -211,14 +211,14 @@ async fn inspect(
         )
         .await?;
     }
-    if plan.spec.repository.needs_defaults() {
+    if plan.spec.repository.password_secret_ref.is_none() {
         require_read(
             &reviews,
             &mut review,
             "",
             "secrets",
             &settings.namespace,
-            DEFAULTS,
+            SHARED_PASSWORD_SECRET,
         )
         .await?;
     }
