@@ -27,7 +27,7 @@ A Role in the controller namespace permits reading and updating the `kuberestic-
 
 ### Enable a plan namespace
 
-Apply these grants as an administrator before creating plans. Replace `demo` with the target namespace. If you changed the controller namespace, update the controller ServiceAccount subjects in the RoleBindings.
+Use the [offline CLI](cli.md) or the checked-in manifest. Apply these grants as an administrator before creating plans. Replace `demo` with the target namespace. If you changed the controller namespace, update the controller ServiceAccount subjects in the RoleBindings.
 
 ```sh
 kubectl -n demo apply -f deploy/namespace-rbac.generated.yaml
@@ -41,7 +41,7 @@ The same manifest creates the worker account. Its RoleBinding grants the local `
 
 ### Grant access to a workload
 
-Only plans with `strategy.quiesce.scaleDown` need workload permissions. Use the [Deployment](https://github.com/lyra95/KubeRestic/blob/main/examples/advanced/deployment/backup-rbac.generated.yaml) or [StatefulSet](https://github.com/lyra95/KubeRestic/blob/main/examples/advanced/statefulset/backup-rbac.generated.yaml) example. Set `resourceNames` to the exact workload name and use a distinct Role and RoleBinding name per target. Apply both in the plan namespace before creating the plan. The controller patches replicas and the ownership annotation together. Kubernetes grants patch access to the whole named workload.
+Only plans with `strategy.quiesce.scaleDown` need workload permissions. Use the [Deployment](https://github.com/lyra95/KubeRestic/blob/main/examples/advanced/deployment/backup-rbac.generated.yaml) or [StatefulSet](https://github.com/lyra95/KubeRestic/blob/main/examples/advanced/statefulset/backup-rbac.generated.yaml) example. Generate a distinct Role and RoleBinding per plan and verify that `resourceNames` matches the workload name. Apply both in the plan namespace before creating the plan. The controller patches replicas and the ownership annotation together. Kubernetes grants patch access to the whole named workload.
 
 When upgrading, install the namespace and workload grants before replacing the old cluster-wide permissions. Suspend plans and wait for running Jobs and recovery to finish first. Keep these grants until recovery and plan deletion finish. Removing a plan does not remove administrator-owned RBAC.
 

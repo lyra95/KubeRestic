@@ -10,6 +10,7 @@
 
 # Planning backups
 
+- [Generate RBAC with the CLI](cli.md)
 - [Choose a source and strategy](sources.md)
 - [Configure a repository](repositories.md)
 - [Keep and verify snapshots](maintenance.md)

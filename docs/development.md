@@ -1,6 +1,6 @@
 # Build and test locally
 
-The controller, worker, and CRD generator share one Rust binary. The repository uses Rust 2024, with the minimum version declared in `Cargo.toml`. rustup reads [rust-toolchain.toml](../rust-toolchain.toml) to select stable Rust with rustfmt and Clippy. If your installed stable compiler is too old, run `rustup update stable`. On Windows with the MSVC toolchain, install the Visual Studio C++ Build Tools with CMake support and the Windows SDK.
+The controller and worker share the `kuberestic-operator` binary. The `kuberestic` CLI generates CRD and RBAC manifests offline. The repository uses Rust 2024, with the minimum version declared in `Cargo.toml`. rustup reads [rust-toolchain.toml](../rust-toolchain.toml) to select stable Rust with rustfmt and Clippy. If your installed stable compiler is too old, run `rustup update stable`. On Windows with the MSVC toolchain, install the Visual Studio C++ Build Tools with CMake support and the Windows SDK.
 
 ## Windows setup
 
@@ -48,9 +48,11 @@ The flake follows `nixpkgs-unstable`. To refresh the package set for both local 
 
 ## Workspace
 
-The root `Cargo.toml` defines dependency versions, package metadata, profiles, and lints. All three packages share one lockfile.
+The root `Cargo.toml` defines dependency versions, package metadata, profiles, and lints. All five packages share one lockfile.
 
-- [`kuberestic`](../crates/operator) contains the production binary and library. `make build` and the container build select this package.
+- [`kuberestic-api`](../crates/api) defines the CRD, shared names and offline plan validation.
+- [`kuberestic-cli`](../crates/cli) builds the [`kuberestic` generator](../reference/cli.md). It uses the API without the operator runtime.
+- [`kuberestic-operator`](../crates/operator) contains the controller and worker. The container builds only this package. `make build` builds both binaries.
 - [`kuberestic-model`](../crates/model) runs the explorer and contains the controller scenarios and API server integration tests. It enables the operator's `fixtures` feature for `BackupPlan` and controller settings. Stateright is a dependency of this package only.
 - [`kuberestic-test-support`](../crates/test-support) provides workspace paths, manifest loaders and Kubernetes fixtures. It is independent of the operator. The default operator build excludes it.
 
@@ -77,7 +79,7 @@ Centralize paths in [paths.rs](../crates/test-support/src/paths.rs). Keep fixtur
 Outside the Nix shell, install rustfmt, Go, Git, GNU Make and Node.js with npx on PATH. Run `make setup` to install the development tools. If treefmt is missing from PATH, the target builds it from a temporary checkout of the default branch to work around [treefmt issue #716](https://github.com/numtide/treefmt/issues/716). Ensure the Go binary directory (`GOBIN`, or `GOPATH/bin` by default) is on PATH. Treefmt runs Prettier and Taplo through `npx` and shfmt through `go run`. These commands request the latest releases and may need network access even when cached. Run `make fmt` from the repository root to format files. Use `treefmt --no-cache` after changing formatter settings.
 
 Keep file routing in `treefmt.toml`. Configure Rust in `rustfmt.toml`, Markdown and YAML in
-`.prettierrc.yaml`, TOML in `taplo.toml`, and shell scripts in `.editorconfig`. Prettier skips the generated CRD and local files
+`.prettierrc.yaml`, TOML in `taplo.toml`, and shell scripts in `.editorconfig`. Prettier skips generated YAML and local files
 listed in `.prettierignore`.
 
 ## Check a change
@@ -149,9 +151,13 @@ Run each case individually from the repository root. Each invocation includes se
 - `make test-kind-worker-start` verifies cleanup of a scheduled Job blocked by a missing host directory while the writer stays online.
 - `make test-kind-tls` forces a CA change and checks admission and plan identity across rotation. It then verifies that external mode preserves the supplied Secret.
 
+## Change generated RBAC
+
+Change the generator in `crates/cli/src/rbac.rs`. Run `make rbac` and review the generated namespace manifest, scale-down examples and kind fixture before committing. Keep application grants out of the controller installation. Both `make test-fast` and `make test-rust` run `make rbac-check` without changing the files.
+
 ## Change the API
 
-Define the schema and printer columns in `crates/operator/src/api.rs`. The CLI and schema tests both use `BackupPlan::crd()`. Run `make crd-check` to compare CLI output with the checked-in YAML without modifying it. This test also runs in `make check`. Regenerate the CRD after intentional changes. Render the installation with `kubectl kustomize deploy/`. Review the diff and update the [field reference](../reference/backupplan.md) and affected examples.
+Define the schema and printer columns in `crates/api/src/lib.rs`. The CLI and schema tests both use `BackupPlan::crd()`. Run `make crd-check` to compare CLI output with the checked-in YAML without modifying it. This test also runs in `make check`. Regenerate the CRD after intentional changes. Render the installation with `kubectl kustomize deploy/`. Review the diff and update the [field reference](../reference/backupplan.md) and affected examples.
 
 ```sh
 make crd
@@ -168,7 +174,6 @@ Paths below are relative to [the operator source](../crates/operator/src).
 
 | Path                     | Responsibility                                                 |
 | ------------------------ | -------------------------------------------------------------- |
-| `api.rs`                 | BackupPlan schema, schedules, and run status                   |
 | `settings.rs`            | Operator settings and policy checks                            |
 | `controller/mod.rs`      | Plan reconciliation, worker selection, status, and cleanup     |
 | `controller/jobs.rs`     | CronJob templates                                              |

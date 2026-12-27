@@ -14,6 +14,8 @@ Store snapshots in a Restic repository on a node directory, a PVC, or an rclone 
 
 The controller includes an [admission webhook](reference/admission.md). The default Deployment manages webhook certificates automatically. You can also supply your own TLS Secret.
 
+Use the optional [offline CLI](reference/cli.md) to generate namespace and workload RBAC for review and version control.
+
 ## A minimal plan
 
 This plan schedules daily backups at 03:00 UTC. It assumes an existing directory on `worker-1`, an initialized repository, and [worker access](reference/first-backup.md) in `demo`.
