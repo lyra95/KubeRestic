@@ -2,12 +2,13 @@ pub mod validation;
 mod workload;
 pub use workload::Workload;
 
+use crate::api::validation::{check_claim, separate};
 use crate::{
     Settings,
     api::{BackupPlan, RepositoryBackend, Source, StageVolume, WorkloadRef},
 };
 use anyhow::{Context, Result, ensure};
-use k8s_openapi::api::core::v1::{PersistentVolumeClaim, PersistentVolumeClaimSpec, Volume};
+use k8s_openapi::api::core::v1::{PersistentVolumeClaim, Volume};
 use kube::{Api, Client, ResourceExt};
 use serde_json::{Value, json};
 
@@ -21,189 +22,24 @@ impl Resolved {
     }
 }
 
-pub fn valid_name(name: &str) -> bool {
-    name.len() <= 253
-        && name.split('.').all(|s| {
-            !s.is_empty()
-                && s.len() <= 63
-                && !s.starts_with('-')
-                && !s.ends_with('-')
-                && s.bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        })
-}
-pub fn absolute(path: &str) -> bool {
-    path.strip_prefix('/')
-        .is_some_and(|s| s.split('/').all(|p| !matches!(p, "" | "." | "..")))
-}
-fn separate(a: &str, b: &str) -> bool {
-    let within = |x: &str, y: &str| x == y || x.strip_prefix(y).is_some_and(|s| s.starts_with('/'));
-    !within(a, b) && !within(b, a)
-}
-impl Source {
-    pub fn matches(&self, v: &Volume) -> bool {
-        match self {
-            Self::HostPath { path, .. } => v.host_path.as_ref().is_some_and(|h| &h.path == path),
-            Self::PersistentVolumeClaim { claim_name } => v
-                .persistent_volume_claim
-                .as_ref()
-                .is_some_and(|p| &p.claim_name == claim_name),
-        }
-    }
-    pub fn volume(&self) -> Value {
-        match self {
-            Self::HostPath { path, .. } => {
-                json!({"name":"source","hostPath":{"path":path,"type":"Directory"}})
-            }
-            Self::PersistentVolumeClaim { claim_name } => {
-                json!({"name":"source","persistentVolumeClaim":{"claimName":claim_name,"readOnly":true}})
-            }
-        }
+pub fn matches(source: &Source, v: &Volume) -> bool {
+    match source {
+        Source::HostPath { path, .. } => v.host_path.as_ref().is_some_and(|h| &h.path == path),
+        Source::PersistentVolumeClaim { claim_name } => v
+            .persistent_volume_claim
+            .as_ref()
+            .is_some_and(|p| &p.claim_name == claim_name),
     }
 }
-
-fn check_hooks(spec: &crate::api::BackupPlanSpec) -> Result<()> {
-    if let Some(hook) = &spec.hooks.pre_backup {
-        docker_image_reference::Reference::from_str(&hook.image)
-            .context("invalid preBackup image")?;
-        ensure!(
-            hook.command
-                .first()
-                .is_some_and(|arg| !arg.trim().is_empty()),
-            "missing preBackup command"
-        );
-        ensure!(
-            hook.command
-                .iter()
-                .chain(&hook.args)
-                .all(|arg| !arg.contains('\0')),
-            "invalid preBackup argument"
-        );
-        hook.timeout()?;
-    }
-    Ok(())
-}
-
-pub fn check_spec(p: &BackupPlan) -> Result<()> {
-    let spec = &p.spec;
-    check_hooks(spec)?;
-    if let Some(q) = &spec.strategy.quiesce {
-        ensure!(valid_name(&q.scale_down.name), "invalid workload name");
-    }
-    let repo = &spec.repository.backend;
-    match repo {
-        RepositoryBackend::HostPath { path, node_name } => {
-            ensure!(
-                absolute(path) && valid_name(node_name),
-                "invalid repository hostPath or nodeName"
-            );
-        }
-        RepositoryBackend::PersistentVolumeClaim { claim_name, .. } => {
-            ensure!(valid_name(claim_name), "invalid repository claim name");
-        }
-        RepositoryBackend::Rclone { .. } => {}
-    }
-    match &spec.source {
-        Source::HostPath { path, node_name } => {
-            ensure!(
-                absolute(path) && valid_name(node_name),
-                "expected an absolute hostPath and nodeName"
-            );
-            if let RepositoryBackend::HostPath {
-                path: dest,
-                node_name: node,
-            } = repo
-            {
-                ensure!(
-                    node == node_name,
-                    "source and repository must use the same node"
-                );
-                ensure!(separate(path, dest), "source overlaps repository");
-            }
+pub fn volume(source: &Source) -> Value {
+    match source {
+        Source::HostPath { path, .. } => {
+            json!({"name":"source","hostPath":{"path":path,"type":"Directory"}})
         }
         Source::PersistentVolumeClaim { claim_name } => {
-            ensure!(valid_name(claim_name), "invalid source claim name");
-            if let RepositoryBackend::PersistentVolumeClaim {
-                claim_name: dest, ..
-            } = repo
-            {
-                ensure!(claim_name != dest, "source and repository must be distinct");
-            }
+            json!({"name":"source","persistentVolumeClaim":{"claimName":claim_name,"readOnly":true}})
         }
     }
-    match spec
-        .strategy
-        .staging
-        .as_ref()
-        .and_then(|s| s.volume.as_ref())
-    {
-        Some(StageVolume::HostPath(h)) => {
-            ensure!(
-                absolute(&h.path)
-                    && matches!(
-                        h.type_.as_deref(),
-                        None | Some("Directory" | "DirectoryOrCreate")
-                    ),
-                "expected a staging directory"
-            );
-            if let RepositoryBackend::HostPath { path, .. } = repo {
-                ensure!(separate(&h.path, path), "staging overlaps repository");
-            }
-            if let Source::HostPath { path, .. } = &spec.source {
-                ensure!(separate(path, &h.path), "source overlaps staging");
-            }
-        }
-        Some(StageVolume::PersistentVolumeClaim(v)) => {
-            ensure!(
-                valid_name(&v.claim_name) && v.read_only != Some(true),
-                "expected a writable staging claim"
-            );
-            ensure!(
-                !matches!(&spec.source, Source::PersistentVolumeClaim{claim_name} if claim_name==&v.claim_name),
-                "source and staging must be distinct"
-            );
-            if let RepositoryBackend::PersistentVolumeClaim { claim_name, .. } = repo {
-                ensure!(
-                    claim_name != &v.claim_name,
-                    "staging and repository must be distinct"
-                );
-            }
-        }
-        Some(StageVolume::Ephemeral(v)) => {
-            check_claim(
-                &v.volume_claim_template
-                    .as_ref()
-                    .context("missing volumeClaimTemplate")?
-                    .spec,
-                true,
-            )?;
-        }
-        _ => (),
-    }
-    Ok(())
-}
-
-pub fn check_claim(spec: &PersistentVolumeClaimSpec, writable: bool) -> Result<()> {
-    ensure!(
-        spec.volume_mode
-            .as_deref()
-            .is_none_or(|v| v == "Filesystem"),
-        "only Filesystem PVCs are supported"
-    );
-    let modes = spec.access_modes.as_deref().unwrap_or_default();
-    ensure!(
-        !modes.is_empty()
-            && modes.iter().all(|v| matches!(
-                v.as_str(),
-                "ReadWriteOnce" | "ReadOnlyMany" | "ReadWriteMany"
-            )),
-        "expected RWO, ROX or RWX (RWOP is unsupported)"
-    );
-    ensure!(
-        !writable || modes.iter().any(|v| v != "ReadOnlyMany"),
-        "PVC must allow writes"
-    );
-    Ok(())
 }
 
 pub fn check_claim_state(pvc: &PersistentVolumeClaim) -> Result<()> {

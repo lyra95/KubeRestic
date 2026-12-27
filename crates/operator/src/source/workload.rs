@@ -151,7 +151,7 @@ impl Workload {
             if let Some((_,claim))=self.claims.iter().find(|(name,_)|name==&m.name){
                 return matches!(source,Source::PersistentVolumeClaim{claim_name} if claim_name==claim);
             }
-            pod.volumes.iter().flatten().any(|v|v.name==m.name && source.matches(v))
+            pod.volumes.iter().flatten().any(|v|v.name==m.name && super::matches(source, v))
           });
         ensure!(mounted, "workload does not mount the selected volume");
         Ok(())

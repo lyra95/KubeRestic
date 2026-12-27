@@ -1,4 +1,7 @@
-use crate::api::{BackupPlan, ConfigFile, RepositoryBackend, SecretKey};
+use crate::api::{
+    BackupPlan, ConfigFile, RepositoryBackend,
+    validation::{absolute, check_namespace, valid_namespace},
+};
 use anyhow::{Context, Result, ensure};
 use kube::ResourceExt;
 
@@ -9,48 +12,9 @@ pub struct Settings {
     pub rclone_path: String,
 }
 
-fn safe_path(s: &str) -> bool {
-    s.split('/').all(|part| {
-        !matches!(part, "" | "." | "..")
-            && part
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-_ .".contains(&b))
-    })
-}
-
-fn check_secret(secret: &SecretKey) -> Result<()> {
-    let valid_name = !secret.name.is_empty()
-        && secret.name.len() <= 253
-        && secret.name.split('.').all(|label| {
-            !label.is_empty()
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
-        });
-    ensure!(valid_name, "invalid Secret name");
-    ensure!(
-        !secret.key.is_empty()
-            && secret.key.len() <= 253
-            && secret.key != "."
-            && !secret.key.starts_with("..")
-            && secret
-                .key
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c)),
-        "invalid Secret key"
-    );
-    Ok(())
-}
-
 impl Settings {
     pub(crate) fn validate(&self) -> Result<()> {
-        use crate::source::{absolute, valid_name};
-        ensure!(
-            valid_name(&self.namespace) && !self.namespace.contains('.'),
-            "invalid POD_NAMESPACE"
-        );
+        ensure!(valid_namespace(&self.namespace), "invalid POD_NAMESPACE");
         docker_image_reference::Reference::from_str(&self.image).context("invalid WORKER_IMAGE")?;
         ensure!(
             absolute(&self.local_root),
@@ -66,58 +30,16 @@ impl Settings {
     pub(crate) fn check(&self, p: &BackupPlan) -> Result<()> {
         let spec = &p.spec;
         let ns = p.namespace().context("namespace missing")?;
-        ensure!(
-            ns != self.namespace && !ns.starts_with("kube-"),
-            "cannot back up system or operator namespace"
-        );
-        crate::source::check_spec(p)?;
-        spec.strategy.downtime()?;
-        spec.strategy.check_staging_limit(0)?;
-        let zone = jiff::tz::TimeZone::get(&spec.time_zone).context("invalid time zone")?;
-        ensure!(
-            zone.iana_name() == Some(spec.time_zone.as_str()),
-            "invalid time zone"
-        );
-        for (_, schedule) in spec.schedules() {
-            ensure!(
-                schedule.split_whitespace().count() == 5 && !schedule.contains('='),
-                "expected five cron fields"
-            );
-        }
-        if let Some(r) = &spec.retention {
-            ensure!(
-                r.daily > 0 || r.monthly > 0 || r.weekly > 0,
-                "retention cannot be empty"
-            );
-        }
-        let repo = &spec.repository;
-        check_secret(&repo.password_secret_ref)?;
-        match &repo.backend {
+        check_namespace(&ns, &self.namespace)?;
+        spec.validate()?;
+        match &spec.repository.backend {
             RepositoryBackend::Rclone {
-                remote: alias,
-                path,
-                config,
+                config: ConfigFile::HostPath(path),
+                ..
             } => {
                 ensure!(
-                    !alias.is_empty()
-                        && alias
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
-                        && safe_path(path),
-                    "unsafe remote name or path"
-                );
-                match config {
-                    ConfigFile::HostPath(path) => ensure!(
-                        !path.is_empty() && *path == self.rclone_path,
-                        "specify the approved rclone host path"
-                    ),
-                    ConfigFile::SecretRef(secret) => check_secret(secret)?,
-                }
-            }
-            RepositoryBackend::PersistentVolumeClaim { sub_path, .. } => {
-                ensure!(
-                    sub_path.as_deref().is_none_or(safe_path),
-                    "unsafe repository subPath"
+                    *path == self.rclone_path,
+                    "specify the approved rclone host path"
                 );
             }
             RepositoryBackend::HostPath { path, .. } => {
@@ -126,6 +48,7 @@ impl Settings {
                     "local repository must use the configured root/<namespace>/<plan>"
                 );
             }
+            _ => (),
         }
         Ok(())
     }

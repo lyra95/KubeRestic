@@ -1,6 +1,6 @@
 mod access;
 mod alert;
-mod api;
+use kuberestic_api as api;
 mod controller;
 #[cfg(any(test, feature = "fixtures"))]
 #[expect(

@@ -3,7 +3,7 @@ use crate::{BackupPlan, Settings};
 #[must_use]
 pub fn settings() -> Settings {
     Settings {
-        namespace: "kuberestic-system".into(),
+        namespace: crate::api::DEFAULT_NAMESPACE.into(),
         image: "localhost/kuberestic:0.1.0".into(),
         local_root: "/srv/backups".into(),
         rclone_path: "/etc/kuberestic/rclone.conf".into(),

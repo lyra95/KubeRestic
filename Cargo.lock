@@ -2078,13 +2078,12 @@ dependencies = [
  "futures",
  "jiff 1.1.1",
  "k8s-openapi",
- "k8s-quantity",
  "kube",
+ "kuberestic-api",
  "kuberestic-test-support",
  "rcgen",
  "reqwest",
  "rustls",
- "schemars",
  "serde",
  "serde_json",
  "serde_yaml_ng",
@@ -2092,6 +2091,21 @@ dependencies = [
  "time",
  "tokio",
  "walkdir",
+]
+
+[[package]]
+name = "kuberestic-api"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "docker-image-reference",
+ "jiff 1.1.1",
+ "k8s-openapi",
+ "k8s-quantity",
+ "kube",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

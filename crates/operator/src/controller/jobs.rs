@@ -280,7 +280,7 @@ fn worker_template(
         inputs.extend(mounts.clone());
         mounts
             .push(json!({ "readOnly": true, "name": "credentials", "mountPath": "/credentials" }));
-        volumes.push(spec.source.volume());
+        volumes.push(crate::source::volume(&spec.source));
         let origin = json!({"name":"source","mountPath":"/source","readOnly":true});
         let mut stage_mounts = vec![origin.clone()];
         if let Some(staging) = &spec.strategy.staging {

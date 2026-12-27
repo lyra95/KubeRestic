@@ -18,7 +18,7 @@ use time::OffsetDateTime;
 use tokio::time::sleep;
 
 const SECRET: &str = "kuberestic-tls";
-const SERVICE: &str = "kuberestic-controller";
+use crate::api::CONTROLLER as SERVICE;
 const WEBHOOK: &str = "backupplans.kuberestic.io";
 const POLL: Duration = Duration::from_secs(60);
 

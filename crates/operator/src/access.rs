@@ -6,7 +6,7 @@ use k8s_openapi::api::{
 };
 use kube::{Api, Client, ResourceExt, api::PostParams};
 
-pub const WORKER: &str = "kuberestic-worker";
+pub use crate::api::WORKER;
 
 pub fn is_worker(pod: &Pod) -> bool {
     pod.spec

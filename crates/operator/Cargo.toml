@@ -19,13 +19,12 @@ axum-server.workspace = true
 docker-image-reference.workspace = true
 futures.workspace = true
 jiff.workspace = true
-k8s-quantity.workspace = true
 k8s-openapi.workspace = true
-kube.workspace = true
+kube = { workspace = true, features = ["admission", "runtime", "rustls-tls", "aws-lc-rs"] }
+kuberestic-api.workspace = true
 rcgen.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
-schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml_ng.workspace = true

@@ -218,7 +218,7 @@ pub fn matches_source(pod: &Pod, p: &BackupPlan, source: &Resolved) -> bool {
             .and_then(|s| s.volumes.as_ref())
             .into_iter()
             .flatten()
-            .any(|v| v.name == "source" && p.spec.source.matches(v))
+            .any(|v| v.name == "source" && crate::source::matches(&p.spec.source, v))
 }
 
 #[cfg(test)]

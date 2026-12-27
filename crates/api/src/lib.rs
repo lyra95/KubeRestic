@@ -1,3 +1,11 @@
+//! `BackupPlan` schema and validation shared by the CLI and controller.
+pub mod validation;
+
+pub const WORKER: &str = "kuberestic-worker";
+pub const CONTROLLER: &str = "kuberestic-controller";
+pub const PLAN_CONTROLLER: &str = "kuberestic-plan-controller";
+pub const DEFAULT_NAMESPACE: &str = "kuberestic-system";
+
 use anyhow::{Context, Result, ensure};
 use jiff::{SpanRelativeTo, fmt::friendly::SpanParser};
 use kube::CustomResource;
@@ -41,6 +49,7 @@ pub struct BackupPlanSpec {
 }
 
 impl BackupPlanSpec {
+    #[must_use]
     pub fn worker_node(&self) -> Option<&str> {
         match (&self.repository.backend, &self.source) {
             (RepositoryBackend::HostPath { node_name, .. }, _)
@@ -49,7 +58,8 @@ impl BackupPlanSpec {
         }
     }
 
-    pub(crate) fn schedules(&self) -> Vec<(Operation, &str)> {
+    #[must_use]
+    pub fn schedules(&self) -> Vec<(Operation, &str)> {
         let mut result = vec![(Operation::Backup, self.schedule.as_str())];
         if let Some(p) = &self.prune {
             result.push((Operation::Prune, p.schedule.as_str()));
@@ -124,6 +134,8 @@ pub struct Strategy {
 }
 
 impl Strategy {
+    /// # Errors
+    /// Reject invalid or insufficient staging capacity.
     pub fn check_staging_limit(&self, bytes: u64) -> Result<()> {
         if let Some(StageVolume::EmptyDir(volume)) =
             self.staging.as_ref().and_then(|s| s.volume.as_ref())
@@ -146,6 +158,8 @@ impl Strategy {
         Ok(())
     }
 
+    /// # Errors
+    /// Reject invalid workload downtime limits.
     pub fn downtime(&self) -> Result<Option<Duration>> {
         let Some(q) = &self.quiesce else {
             return Ok(None);
@@ -226,6 +240,8 @@ pub struct PreBackupHook {
 }
 
 impl PreBackupHook {
+    /// # Errors
+    /// Reject invalid hook timeouts.
     pub fn timeout(&self) -> Result<Duration> {
         let span = SpanParser::new()
             .parse_span(self.timeout.as_deref().unwrap_or("1m"))
@@ -273,6 +289,7 @@ pub enum Operation {
 }
 
 impl Operation {
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Backup => "backup",

@@ -38,7 +38,10 @@ fn claim_modes_depend_on_write_access() {
     ] {
         let claim =
             serde_json::from_value(json!({"volumeMode":mode,"accessModes":[access]})).unwrap();
-        assert_eq!(crate::source::check_claim(&claim, writable).is_ok(), valid);
+        assert_eq!(
+            crate::api::validation::check_claim(&claim, writable).is_ok(),
+            valid
+        );
     }
 }
 
