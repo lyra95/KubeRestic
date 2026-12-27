@@ -37,10 +37,10 @@ expect_denial '{"spec":{"hooks":{"preBackup":{"command":[]}}}}' 'missing preBack
 expect_denial '{"spec":{"strategy":{"staging":{"volume":{"emptyDir":{"sizeLimit":"0"}}}}}}' 'sizeLimit must be positive'
 sample delete serviceaccount kuberestic-worker
 expect_denial '{}' 'missing ServiceAccount sample/kuberestic-worker'
-sample apply -f deploy/worker/rbac.yaml
+sample apply -f deploy/namespace-rbac.generated.yaml
 sample delete rolebinding kuberestic-worker
 expect_denial '{}' 'cannot get backupplans sample/archive'
-sample apply -f deploy/worker/rbac.yaml
+sample apply -f deploy/namespace-rbac.generated.yaml
 expect_denial '{"spec":{"repository":{"passwordSecretRef":null}}}' 'spec.repository.passwordSecretRef'
 [[ -z $(sample get cronjobs -o name) ]]
 echo "Invalid plans rejected before creating any CronJob"

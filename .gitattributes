@@ -6,7 +6,7 @@
 *.md diff=markdown
 
 # Classify generated files, documentation, and third-party notices on GitHub.
-/deploy/*.generated.yaml linguist-generated
+*.generated.yaml linguist-generated
 /Cargo.lock linguist-generated
 /docs/** linguist-documentation
 /reference/** linguist-documentation

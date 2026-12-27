@@ -24,8 +24,7 @@ Keep the password in a secure location outside the cluster. Run the next command
 
 ```sh
 kubectl create namespace demo
-kubectl -n demo apply -f deploy/plan/rbac.yaml
-kubectl -n demo apply -f deploy/worker/rbac.yaml
+kubectl -n demo apply -f deploy/namespace-rbac.generated.yaml
 kubectl -n demo create secret generic backup-password \
   --from-file=restic-password=/root/restic-demo.password
 ```

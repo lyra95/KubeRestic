@@ -22,7 +22,7 @@ pub async fn verify(client: &Client, plan: &BackupPlan) -> Result<()> {
         .get_opt(WORKER)
         .await?
         .with_context(|| {
-            format!("missing ServiceAccount {namespace}/{WORKER}, install deploy/worker/rbac.yaml")
+            format!("missing ServiceAccount {namespace}/{WORKER}, install deploy/namespace-rbac.generated.yaml")
         })?;
     ensure!(
         account.metadata.deletion_timestamp.is_none(),

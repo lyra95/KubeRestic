@@ -39,6 +39,12 @@ fn namespace_grants_keep_controller_and_worker_in_their_own_namespaces() {
         }
         assert_eq!(docs[0]["kind"], "ServiceAccount");
         assert_eq!(docs[0]["metadata"]["name"], "kuberestic-worker");
+        for doc in &docs[1..] {
+            assert_eq!(doc["kind"], "RoleBinding");
+            assert_eq!(doc["roleRef"]["kind"], "ClusterRole");
+        }
+        assert_eq!(docs[1]["subjects"][0]["name"], "kuberestic-worker");
+        assert_eq!(docs[2]["subjects"][0]["name"], "kuberestic-controller");
         assert_eq!(docs[1]["subjects"][0]["namespace"], json!(namespace));
         assert_eq!(docs[1]["roleRef"]["name"], "kuberestic-worker");
         assert_eq!(docs[2]["subjects"][0]["namespace"], "operators");
@@ -122,6 +128,10 @@ fn plan_grants_only_the_selected_workload_in_the_resolved_namespace() {
                 docs[0]["rules"],
                 json!([{"apiGroups":["apps"],"resources":[resource],"resourceNames":["wordpress"],"verbs":["get","patch"]}])
             );
+            assert_eq!(docs[0]["kind"], "Role");
+            assert_eq!(docs[1]["kind"], "RoleBinding");
+            assert_eq!(docs[1]["roleRef"]["kind"], "Role");
+            assert_eq!(docs[1]["subjects"][0]["name"], "kuberestic-controller");
             assert_eq!(docs[1]["roleRef"]["name"], docs[0]["metadata"]["name"]);
             assert_eq!(docs[1]["subjects"][0]["namespace"], "kuberestic-system");
         }

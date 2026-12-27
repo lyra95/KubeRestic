@@ -1,4 +1,4 @@
-.PHONY: check setup build crd crd-check fmt fmt-check lint lint-shell audit serve-model book serve
+.PHONY: check setup build crd crd-check rbac rbac-check fmt fmt-check lint lint-shell audit serve-model book serve
 .PHONY: test test-rust test-fast test-operator test-restic test-kubeconform test-mock test-model test-envtest
 .PHONY: test-kind test-kind-admission test-kind-backup-restore test-kind-credentials test-kind-worker-start test-kind-tls
 
@@ -18,10 +18,18 @@ build:
 	cargo build --locked -p kuberestic-operator -p kuberestic-cli
 
 crd:
-	cargo run --locked -p kuberestic-cli -- generate crd -o deploy/backupplans.generated.yaml
+	$(generate) crd -o deploy/backupplans.generated.yaml
 
 crd-check:
 	cargo test --locked -p kuberestic-cli --test crd
+
+generate = cargo run --locked -p kuberestic-cli -- generate
+rbac-check: check_rbac = --check
+rbac rbac-check:
+	$(generate) namespace-rbac -o deploy/namespace-rbac.generated.yaml $(check_rbac)
+	$(generate) plan-rbac -f examples/advanced/deployment/backup.yaml -o examples/advanced/deployment/backup-rbac.generated.yaml $(check_rbac)
+	$(generate) plan-rbac -f examples/advanced/statefulset/backup.yaml -o examples/advanced/statefulset/backup-rbac.generated.yaml $(check_rbac)
+	$(generate) plan-rbac -f e2e/kind/plan.yaml -o e2e/kind/backup-rbac.generated.yaml $(check_rbac)
 
 fmt:
 	treefmt
@@ -43,10 +51,10 @@ audit:
 
 test: test-rust test-envtest test-kind
 
-test-rust:
+test-rust: rbac-check
 	cargo test --locked --workspace -- --include-ignored
 
-test-fast:
+test-fast: rbac-check
 	cargo test --locked --workspace
 
 test-operator:

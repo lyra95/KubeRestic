@@ -58,17 +58,6 @@ fn only_common_controller_permissions_are_cluster_wide() {
             other => panic!("unexpected cluster-wide resource {other}"),
         }
     }
-    let binding: Value = serde_yaml_ng::from_str(
-        &std::fs::read_to_string(paths::deploy().join("plan/rbac.yaml")).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(binding["kind"], "RoleBinding");
-    assert_eq!(binding["roleRef"]["kind"], "ClusterRole");
-    assert_eq!(binding["roleRef"]["name"], "kuberestic-plan-controller");
-    assert_eq!(
-        binding["subjects"],
-        json!([{"kind":"ServiceAccount","namespace":"kuberestic-system","name":"kuberestic-controller"}])
-    );
     for rule in role("kuberestic-plan-controller")["rules"]
         .as_array()
         .unwrap()
